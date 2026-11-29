@@ -60,6 +60,9 @@ pub enum BinOp {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Expr {
     Lit(Value),
+    /// 双引号字符串里的变量插值：`"row-{$i}.tpl"` → `Concat([Lit("row-"), Var(i), Lit(".tpl")])`。
+    /// 单引号字符串永远不插值——这是 PHP/Smarty 的既有约定，也方便写"原样"文本。
+    Concat(Vec<Expr>),
     Var(Vec<Access>),
     Neg(Box<Expr>),
     Not(Box<Expr>),
@@ -122,6 +125,14 @@ pub enum Stmt {
         max: Option<Expr>,
         body: Vec<Stmt>,
         else_: Vec<Stmt>,
+    },
+    /// `{cache name="x" ttl=60}…{/cache}`：片段缓存。`ttl` 是秒，0/不写表示
+    /// 只随模板重载失效。键是"模板名 + name 求值结果"，所以想让缓存跟着数据
+    /// 变，就把数据拼进 name（如 `name="row-{$id}"`）。
+    Cache {
+        name: Expr,
+        ttl: Option<Expr>,
+        body: Vec<Stmt>,
     },
     /// `{strip}…{/strip}`：把块内的换行与行首行尾空白清掉，再把各行接起来。
     /// HTML 渲染期的空白无关紧要，但一个 `{foreach}` 生成的表格能因此小一截。
@@ -398,6 +409,23 @@ impl<'a> P<'a> {
                     body,
                     else_,
                 })
+            }
+            "cache" => {
+                let args = parse_args(rest, line)?;
+                let name = args
+                    .iter()
+                    .find(|(k, _)| k == "name")
+                    .map(|(_, e)| e.clone())
+                    .ok_or_else(|| SyntaxError::new(line, "`{cache}` 需要 `name=` 参数"))?;
+                let ttl = args
+                    .iter()
+                    .find(|(k, _)| k == "ttl")
+                    .map(|(_, e)| e.clone());
+                let (body, term) = self.nodes(&["/cache"])?;
+                if term.is_none() {
+                    return Err(SyntaxError::new(line, "cache 缺少 `{/cache}`"));
+                }
+                Ok(Stmt::Cache { name, ttl, body })
             }
             "strip" => {
                 let (body, term) = self.nodes(&["/strip"])?;
@@ -803,6 +831,94 @@ fn block_name(rest: &str, line: usize) -> Result<String, SyntaxError> {
     }
 }
 
+/// 双引号字符串里的 `{$expr}` / `$var` / `$var.key` 插值。
+///
+/// 按字节找边界，但拼接的是 `&s[a..b]` 切片，所以中文不会被拆坏。
+fn interpolate(s: &str, line: usize) -> Result<Expr, SyntaxError> {
+    let b = s.as_bytes();
+    let mut parts: Vec<Expr> = Vec::new();
+    let mut lit_start = 0usize;
+    let mut i = 0usize;
+    let flush = |parts: &mut Vec<Expr>, from: usize, to: usize| {
+        if to > from {
+            parts.push(Expr::Lit(Value::String(s[from..to].to_string())));
+        }
+    };
+    while i < b.len() {
+        if b[i] == b'{' && b.get(i + 1) == Some(&b'$') {
+            if let Some(end) = find_close(s, i + 1) {
+                flush(&mut parts, lit_start, i);
+                parts.push(parse_expr(&s[i + 1..end], line)?);
+                i = end + 1;
+                lit_start = i;
+                continue;
+            }
+        }
+        if b[i] == b'$' && b.get(i + 1).is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') {
+            flush(&mut parts, lit_start, i);
+            let mut j = i + 1;
+            while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_') {
+                j += 1;
+            }
+            let mut path = vec![Access::Key(s[i + 1..j].to_string())];
+            loop {
+                if b.get(j) == Some(&b'.') && b.get(j + 1).is_some_and(u8::is_ascii_alphabetic) {
+                    let k = j + 1;
+                    let mut m = k;
+                    while m < b.len() && (b[m].is_ascii_alphanumeric() || b[m] == b'_') {
+                        m += 1;
+                    }
+                    path.push(Access::Key(s[k..m].to_string()));
+                    j = m;
+                } else if b.get(j) == Some(&b'[') {
+                    match s[j + 1..].find(']') {
+                        Some(off) => {
+                            let inner = s[j + 1..j + 1 + off].trim();
+                            path.push(Access::Index(Box::new(parse_expr(inner, line)?)));
+                            j += off + 2;
+                        }
+                        None => break,
+                    }
+                } else {
+                    break;
+                }
+            }
+            parts.push(Expr::Var(path));
+            i = j;
+            lit_start = i;
+            continue;
+        }
+        i += 1;
+    }
+    flush(&mut parts, lit_start, b.len());
+    Ok(match parts.len() {
+        0 => Expr::Lit(Value::String(String::new())),
+        1 => parts.pop().unwrap(),
+        _ => Expr::Concat(parts),
+    })
+}
+
+/// 从 `$` 的位置找配对的 `}`（跳过引号里的 `}`，够用即可）。
+fn find_close(s: &str, from: usize) -> Option<usize> {
+    let b = s.as_bytes();
+    let mut q: Option<u8> = None;
+    for (k, c) in b.iter().enumerate().skip(from) {
+        match q {
+            Some(qc) => {
+                if *c == qc {
+                    q = None;
+                }
+            }
+            None => match *c {
+                b'\'' | b'"' => q = Some(*c),
+                b'}' => return Some(k),
+                _ => {}
+            },
+        }
+    }
+    None
+}
+
 fn parse_args(s: &str, line: usize) -> Result<Vec<(String, Expr)>, SyntaxError> {
     let mut out = Vec::new();
     let mut p = Ex {
@@ -1177,6 +1293,9 @@ impl<'a> Ex<'a> {
         while let Some(c) = self.peek() {
             if c == q {
                 self.i += 1;
+                if q == b'"' && out.contains('$') {
+                    return interpolate(&out, self.line);
+                }
                 return Ok(Expr::Lit(Value::String(out)));
             }
             if c == b'\\' {

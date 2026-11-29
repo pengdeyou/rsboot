@@ -70,7 +70,7 @@ struct AstDoc {
 }
 
 /// 缓存格式版本。改 `Stmt` 的序列化形状就要 +1。
-const CACHE_FORMAT: u32 = 1;
+const CACHE_FORMAT: u32 = 2;
 
 pub(crate) fn crate_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
@@ -354,6 +354,7 @@ fn refs_of(nodes: &[Stmt], line: &mut usize, out: &mut Vec<(String, usize)>) {
             }
             Stmt::Capture { body, .. }
             | Stmt::Block { body, .. }
+            | Stmt::Cache { body, .. }
             | Stmt::Strip(body) => refs_of(body, line, out),
             _ => {}
         }

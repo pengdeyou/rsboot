@@ -47,7 +47,7 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 - `Engine::auto_escape(true)`：默认**开**，`|raw` 才原样输出
 - `Engine::timezone(8.0)`：`|date` / `$smarty.now_date` 的默认时区（默认 UTC）
 - `Engine::dependencies()` / `template_names()`：`{include}` 依赖图与已编译模板列表（运维排查用）
-- `Engine::stats()`：模板数、源字节、include 边数、函数/全局数、热重载与缓存是否启用、`.tplc` 命中/未命中、最近一次重载错误
+- `Engine::stats()`：模板数、源字节、include 边数、函数/全局数、热重载与缓存是否启用、`.tplc` 命中/未命中、`{cache}` 片段数与命中/未命中、最近一次重载错误
 - `Engine::error_page("500.tpl")` + `Engine::render_error(&err)`：渲染失败时输出 HTML 错误页（500，数据里有 `code`/`message`/`template`/`line`），没配或错误页自己写错就退回统一 JSON 错误体
 - `Engine::render(name, &data)` / `render_with(name, &data, &ctx)` /
   `render_into(name, &data, &mut buf)` / `render_response(name, &data)` /
@@ -67,6 +67,7 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 | `{while $cond}…{/while}` | 条件循环，100 万次上限兜底 |
 | `{break}` / `{continue}` | 跳出最内层循环 / 跳过本轮剩下的语句；编译期校验"必须在循环体里" |
 | `{strip}…{/strip}` | 去掉块内换行与行首行尾空白并接成一行；只对 HTML 结构用，正文会被压掉空格 |
+| `{cache name="x" ttl=60}…{/cache}` | 片段缓存：键是"模板名 + name 求值结果"，`ttl` 秒（0/省略 = 只随模板重载失效） |
 | `{section name=i loop=$arr start= step= max=}…{sectionelse}` | 下标循环；`$i` 绑成下标（`{$arr[$i]}`），另有 `$smarty.section.i.index`/`iteration`/`first`/`last`/`total` |
 | `{capture name="x"}…{/capture}` / `append=true` | 把渲染片段存进变量（回显要 `\|raw`） |
 | `{assign var="x" value=$y}` | 写当前作用域 |
@@ -97,6 +98,9 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 ```rust
 view.render_with("p", &data, &json!({"now": 1704067200}))?  // 2024-01-01 00:00:00
 ```
+
+双引号字符串里可以做变量插值：`"row-{$i}.tpl"`、`"$a-$b"`、`"$o.name"`；
+单引号字符串永远原样——这是 PHP/Smarty 的老约定，写"纯文本"用单引号最省心。
 
 参数值可以是**裸词**（`name=i`、`values=odd`、`append=true`/`false`），按字符串字面量处理；
 `$var`、数字、字符串、算式仍按表达式求值。
@@ -172,7 +176,7 @@ let view = Engine::new()
 ## 测试
 
 ```sh
-cargo test -p rsboot-view     # 98 个单测：语法、继承、引用与成环、转义、修饰符、行号、
+cargo test -p rsboot-view     # 103 个单测：语法、继承、引用与成环、转义、修饰符、行号、
                              # $smarty、query 解码、.tplc 缓存、热重载、HTTP 接线
 ```
 

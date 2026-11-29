@@ -463,6 +463,31 @@ impl<'a> Rt<'a> {
                         }
                     }
                 }
+                Stmt::Cache { name, ttl, body } => {
+                    let n = self.eval(name)?;
+                    // 键带上模板名：不同模板里同名片段互不串味。
+                    let key = format!("{}|{}", self.current, self.display(&n));
+                    let ttl_secs = match ttl {
+                        Some(e) => {
+                            let v = self.eval(e)?;
+                            v.as_f64()
+                                .unwrap_or(0.0)
+                                .max(0.0)
+                                .min(u64::MAX as f64) as u64
+                        }
+                        None => 0,
+                    };
+                    if let Some(hit) = self.engine.frag_get(&key) {
+                        out.push_str(&hit);
+                    } else {
+                        let mut buf = String::new();
+                        if let f @ (Flow::Break | Flow::Continue) = self.exec_flow(body, &mut buf)? {
+                            return Ok(f);
+                        }
+                        self.engine.frag_put(key, buf.clone(), ttl_secs);
+                        out.push_str(&buf);
+                    }
+                }
                 Stmt::Strip(body) => {
                     let mut buf = String::new();
                     if let f @ (Flow::Break | Flow::Continue) = self.exec_flow(body, &mut buf)? {
@@ -544,6 +569,14 @@ impl<'a> Rt<'a> {
         Ok(match e {
             Expr::Lit(v) => v.clone(),
             Expr::Var(path) => self.lookup(path)?,
+            Expr::Concat(parts) => {
+                let mut buf = String::new();
+                for p in parts {
+                    let v = self.eval(p)?;
+                    buf.push_str(&self.display(&v));
+                }
+                Value::String(buf)
+            }
             Expr::Neg(x) => {
                 let v = self.eval(x)?;
                 Value::Number(num(-self.num(&v)?))

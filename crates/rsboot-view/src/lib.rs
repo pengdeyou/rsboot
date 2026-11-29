@@ -29,6 +29,12 @@
 //! 修饰符里 `|escape` 有四种模式：`html`（默认）、`url`（百分号编码）、
 //! `js`（`\uXXXX`，可直接塞进 `<script>` 字符串）、`attr`（连 `=` 和反引号一起实体化）。
 //!
+//! 片段缓存是 `{cache name="x" ttl=60}…{/cache}`：键 = 模板名 + name 求值结果，
+//! 所以要让缓存跟着数据走就把数据拼进 name（`name="row-{$id}"`）；模板重建
+//! （`add` / `reload` / 热重载）会清空整张表，宁可多渲染一次也不给旧 HTML。
+//!
+//! 双引号字符串支持变量插值（`"row-{$i}.tpl"`），单引号是纯文本。
+//!
 //! 渲染失败想给浏览器一个像样的页面时用 `Engine::error_page("500.tpl")`，
 //! 再用 `Engine::render_error(&err)` 出 500；没配就退回统一 JSON 错误体。
 //!
@@ -101,12 +107,19 @@ pub use store::now_secs;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parse::{Expr, Stmt};
 use serde_json::{Map, Value};
 use store::{AstEntry, Hot, Store};
+
+/// 一个片段缓存条目：渲染好的 HTML + 过期时刻（`None` 表示只随模板重载失效）。
+struct Frag {
+    body: String,
+    expires: Option<Instant>,
+}
 
 /// 模板函数：参数按名字树传进来，返回要输出的值。
 pub type Func = Box<dyn Fn(&[(&str, Value)]) -> Result<Value, String> + Send + Sync>;
@@ -178,6 +191,10 @@ pub struct Engine {
     reload_error: Mutex<Option<String>>,
     /// 错误页模板名：`Engine::render_error` 会拿它渲染 500 页面。
     error_page: Option<String>,
+    /// `{cache}` 片段：键是"模板名|name 求值结果"。
+    frags: Mutex<HashMap<String, Frag>>,
+    frag_hits: AtomicUsize,
+    frag_misses: AtomicUsize,
 }
 
 impl std::fmt::Debug for Engine {
@@ -216,6 +233,9 @@ impl Engine {
             ast: HashMap::new(),
             reload_error: Mutex::new(None),
             error_page: None,
+            frags: Mutex::new(HashMap::new()),
+            frag_hits: AtomicUsize::new(0),
+            frag_misses: AtomicUsize::new(0),
         }
     }
 
@@ -338,7 +358,53 @@ impl Engine {
     fn rebuild(&mut self) -> Result<(), Error> {
         let st = store::build_srcs(&self.srcs)?;
         *self.store.get_mut().unwrap_or_else(|e| e.into_inner()) = Arc::new(st);
+        // 模板变了，片段缓存里的 HTML 全部作废——键里没有模板指纹，
+        // 靠"重建即清空"保证不会渲染出旧模板的输出。
+        self.clear_frags();
         Ok(())
+    }
+
+    pub(crate) fn clear_frags(&self) {
+        if let Ok(mut m) = self.frags.lock() {
+            m.clear();
+        }
+    }
+
+    /// 取片段：命中且在有效期内才返回。
+    pub(crate) fn frag_get(&self, key: &str) -> Option<String> {
+        let now = Instant::now();
+        let mut m = self.frags.lock().ok()?;
+        match m.get(key) {
+            Some(f) if f.expires.map(|e| now < e).unwrap_or(true) => {
+                let body = f.body.clone();
+                drop(m);
+                self.frag_hits.fetch_add(1, Ordering::Relaxed);
+                Some(body)
+            }
+            Some(_) => {
+                m.remove(key);
+                drop(m);
+                self.frag_misses.fetch_add(1, Ordering::Relaxed);
+                None
+            }
+            None => {
+                drop(m);
+                self.frag_misses.fetch_add(1, Ordering::Relaxed);
+                None
+            }
+        }
+    }
+
+    /// 存片段。`ttl` 单位秒，0 表示不按时间过期。
+    pub(crate) fn frag_put(&self, key: String, body: String, ttl: u64) {
+        let expires = if ttl == 0 {
+            None
+        } else {
+            Instant::now().checked_add(Duration::from_secs(ttl))
+        };
+        if let Ok(mut m) = self.frags.lock() {
+            m.insert(key, Frag { body, expires });
+        }
     }
 
     /// 立刻重读目录并替换快照（部署后手动触发，或测试用）。
@@ -348,6 +414,7 @@ impl Engine {
         };
         let (s, ast) = store::build(&root, self.cache.as_deref(), None)?;
         *self.store.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(s);
+        self.clear_frags();
         if let Some(h) = &self.hot {
             let mut st = h.state.lock().unwrap_or_else(|e| e.into_inner());
             st.ast = ast;
@@ -407,6 +474,7 @@ impl Engine {
         match store::build(&h.root, self.cache.as_deref(), Some(&st.ast)) {
             Ok((s, ast)) => {
                 *self.store.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(s);
+                self.clear_frags();
                 st.ast = ast;
                 st.stamps = stamps;
                 *self.reload_error.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -546,6 +614,9 @@ impl Engine {
             cache: self.cache.is_some(),
             cache_hits: st.cache_hits,
             cache_misses: st.cache_misses,
+            fragments: self.frags.lock().map(|m| m.len()).unwrap_or(0),
+            frag_hits: self.frag_hits.load(Ordering::Relaxed),
+            frag_misses: self.frag_misses.load(Ordering::Relaxed),
             reload_error: self.reload_error.lock().ok().and_then(|g| g.clone()),
         }
     }
@@ -716,6 +787,10 @@ pub struct Stats {
     /// `.tplc` 缓存命中/未命中（没开缓存时都是 0）
     pub cache_hits: usize,
     pub cache_misses: usize,
+    /// `{cache}` 片段数 / 命中 / 未命中
+    pub fragments: usize,
+    pub frag_hits: usize,
+    pub frag_misses: usize,
     /// 最近一次热重载失败的原因（成功时是 `None`）
     pub reload_error: Option<String>,
 }
@@ -1614,7 +1689,7 @@ mod tests {
         );
         // 缓存文件本身是合法 JSON，且记了 crate 版本
         let text = std::fs::read_to_string(&cache).unwrap();
-        assert!(text.contains("\"format\":1"), "{text}");
+        assert!(text.contains("\"format\":2"), "{text}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2066,6 +2141,93 @@ mod tests {
         assert_eq!(second.cache_misses, 0);
         assert_eq!(second.source_bytes, first.source_bytes);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cache_reuses_fragment_and_clears_on_rebuild() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let hits = Arc::new(AtomicUsize::new(0));
+        let h = hits.clone();
+        let e = engine()
+            .func("tick", move |_| {
+                Ok(json!(h.fetch_add(1, Ordering::Relaxed)))
+            })
+            .add("a", "{cache name=\"x\"}[{tick}]{/cache}")
+            .unwrap();
+        assert_eq!(e.render("a", &json!({})).unwrap(), "[0]");
+        // 第二次命中片段，`{tick}` 不再执行
+        assert_eq!(e.render("a", &json!({})).unwrap(), "[0]");
+        assert_eq!(hits.load(Ordering::Relaxed), 1);
+        let st = e.stats();
+        assert_eq!(st.fragments, 1);
+        assert_eq!(st.frag_misses, 1);
+        assert_eq!(st.frag_hits, 1);
+
+        // 加一个模板会触发重建 → 片段作废
+        let e = e.add("b", "y").unwrap();
+        assert_eq!(e.render("a", &json!({})).unwrap(), "[1]");
+        assert_eq!(e.render("a", &json!({})).unwrap(), "[1]");
+        assert_eq!(hits.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn cache_key_can_be_built_from_data() {
+        let e = engine()
+            .add(
+                "a",
+                "{cache name=\"row-{$id}\"}<{$id}>{/cache}",
+            )
+            .unwrap();
+        assert_eq!(e.render("a", &json!({"id": 1})).unwrap(), "<1>");
+        assert_eq!(e.render("a", &json!({"id": 2})).unwrap(), "<2>");
+        // 同一个 id 再来，命中
+        assert_eq!(e.render("a", &json!({"id": 1})).unwrap(), "<1>");
+        assert_eq!(e.stats().fragments, 2);
+    }
+
+    #[test]
+    fn cache_ttl_expires_the_fragment() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let hits = Arc::new(AtomicUsize::new(0));
+        let h = hits.clone();
+        let e = engine()
+            .func("tick", move |_| {
+                Ok(json!(h.fetch_add(1, Ordering::Relaxed)))
+            })
+            .add("a", "{cache name=\"t\" ttl=1}{tick}{/cache}")
+            .unwrap();
+        assert_eq!(e.render("a", &json!({})).unwrap(), "0");
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        // 过期了，重新执行
+        assert_eq!(e.render("a", &json!({})).unwrap(), "1");
+        assert_eq!(hits.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn double_quoted_strings_interpolate_variables() {
+        let src = concat!(
+            "{assign var=\"s1\" value=\"row-{$i}.tpl\"}",
+            "{assign var=\"s2\" value=\"$a-$b\"}",
+            "{assign var=\"s3\" value=\"$o.name/$o.k\"}",
+            "{assign var=\"s4\" value='row-$i.tpl'}",
+            "{assign var=\"s5\" value=\"中文{$i}文\"}",
+            "{$s1}|{$s2}|{$s3}|{$s4}|{$s5}",
+        );
+        let e = engine().add("a", src).unwrap();
+        assert_eq!(
+            e.render(
+                "a",
+                &json!({"i": 3, "a": "x", "b": "y", "o": {"name": "n", "k": "z"}})
+            )
+            .unwrap(),
+            "row-3.tpl|x-y|n/z|row-$i.tpl|中文3文"
+        );
+    }
+
+    #[test]
+    fn cache_requires_a_name() {
+        assert!(engine().add("a", "{cache}x{/cache}").is_err());
+        assert!(engine().add("b", "{cache name=\"x\"}y").is_err());
     }
 
     #[test]
