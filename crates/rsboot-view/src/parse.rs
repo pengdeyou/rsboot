@@ -109,6 +109,20 @@ pub enum Stmt {
         append: bool,
         body: Vec<Stmt>,
     },
+    /// `{section name=i loop=$list start=0 step=1 max=9}…{sectionelse}…{/section}`
+    ///
+    /// Smarty 2 的另一种循环写法。这里有两个刻意的差别：下标用 `$i` 而不是裸
+    /// `i`（`{$list[$i]}`，和 `$var[...]` 的既有语义一致，不用给解析器开特例），
+    /// 并且每轮把 `$i` 直接绑进作用域，省得非写 `$smarty.section.i.index` 不可。
+    Section {
+        name: String,
+        iter: Expr,
+        start: Option<Expr>,
+        step: Option<Expr>,
+        max: Option<Expr>,
+        body: Vec<Stmt>,
+        else_: Vec<Stmt>,
+    },
     /// `{strip}…{/strip}`：把块内的换行与行首行尾空白清掉，再把各行接起来。
     /// HTML 渲染期的空白无关紧要，但一个 `{foreach}` 生成的表格能因此小一截。
     Strip(Vec<Stmt>),
@@ -323,6 +337,68 @@ impl<'a> P<'a> {
             }
             "for" => self.for_loop(rest, line),
             "foreach" => self.foreach(rest, line),
+            "section" => {
+                let mut name = None;
+                let mut iter = None;
+                let mut start = None;
+                let mut step = None;
+                let mut max = None;
+                for (k, e) in parse_args(rest, line)? {
+                    match k.as_str() {
+                        "name" => match e {
+                            Expr::Lit(Value::String(s)) => name = Some(s),
+                            _ => {
+                                return Err(SyntaxError::new(
+                                    line,
+                                    "section 的 `name` 需要字符串字面量",
+                                ))
+                            }
+                        },
+                        "loop" => iter = Some(e),
+                        "start" => start = Some(e),
+                        "step" => step = Some(e),
+                        "max" => max = Some(e),
+                        other => {
+                            return Err(SyntaxError::new(
+                                line,
+                                format!("section 不认识的参数 `{other}`"),
+                            ))
+                        }
+                    }
+                }
+                let name =
+                    name.ok_or_else(|| SyntaxError::new(line, "section 缺少 `name=\"…\"`"))?;
+                let iter =
+                    iter.ok_or_else(|| SyntaxError::new(line, "section 缺少 `loop=$…`"))?;
+                self.loops += 1;
+                let r = self.nodes(&["/section", "sectionelse"]);
+                self.loops -= 1;
+                let (body, mut term) = r?;
+                let mut else_ = Vec::new();
+                loop {
+                    let Some((kind, _)) = term else {
+                        return Err(SyntaxError::new(line, "section 缺少 `{/section}`"));
+                    };
+                    match kind.as_str() {
+                        "sectionelse" => {
+                            let (b, t) = self.nodes(&["/section"])?;
+                            else_ = b;
+                            term = t;
+                        }
+                        "/section" => break,
+                        _ => return Err(SyntaxError::new(line, "section 块结构异常")),
+                    }
+                }
+                Ok(Stmt::Section {
+                    name,
+                    iter,
+                    start,
+                    step,
+                    max,
+                    body,
+                    else_,
+                })
+            }
             "strip" => {
                 let (body, term) = self.nodes(&["/strip"])?;
                 if term.is_none() {
@@ -647,7 +723,7 @@ impl<'a> P<'a> {
                     None => (body.as_str(), ""),
                 };
                 match name {
-                    "else" | "elseif" | "foreachelse" | "forelse" => {
+                    "else" | "elseif" | "foreachelse" | "forelse" | "sectionelse" => {
                         Tag::Mid(name.to_string(), rest.to_string())
                     }
                     _ => Tag::Open(name.to_string(), rest.to_string()),
@@ -743,6 +819,41 @@ fn parse_args(s: &str, line: usize) -> Result<Vec<(String, Expr)>, SyntaxError> 
         let name = p.ident().ok_or_else(|| SyntaxError::new(line, "参数名不合法"))?;
         if !p.eat(b'=') {
             return Err(SyntaxError::new(line, format!("参数 `{name}` 缺少 `=`")));
+        }
+        // 裸词当字符串：Smarty 里 `{section name=i loop=$x}`、`{cycle values=row}`
+        // 都是这种写法。只在"整段就是个标识符、后面紧跟空白/逗号/结束"时才这么认，
+        // 免得把 `a=foo+1` 这类写错的表达式悄悄吞成字符串。
+        let save = p.i;
+        if let Some(w) = p.ident() {
+            p.ws();
+            // 到边界：结束、下个参数（`ident=`）、逗号。`foo+1` 这类仍按表达式走。
+            let boundary = if p.at_end() || p.peek() == Some(b',') {
+                true
+            } else {
+                let at = p.i;
+                let next = p.ident();
+                let ok = next.is_some() && {
+                    p.ws();
+                    p.peek() == Some(b'=')
+                };
+                p.i = at;
+                ok
+            };
+            let word_like = w
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
+            if boundary && word_like {
+                let v = match w.as_str() {
+                    "true" => Value::Bool(true),
+                    "false" => Value::Bool(false),
+                    _ => Value::String(w),
+                };
+                out.push((name, Expr::Lit(v)));
+                let _ = p.eat(b',');
+                continue;
+            }
+            p.i = save;
         }
         out.push((name, p.expr()?));
         let _ = p.eat(b',');

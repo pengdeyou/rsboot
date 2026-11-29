@@ -279,11 +279,15 @@ impl<'a> Rt<'a> {
                     if self.depth >= MAX_DEPTH {
                         return Err(self.err("include 嵌套太深（可能成环）"));
                     }
-                    let mut scope = HashMap::with_capacity(params.len() + 1);
+                    let mut scope = HashMap::with_capacity(params.len() + 2);
                     for (k, e) in params {
                         let v = self.eval(e)?;
                         scope.insert(k.clone(), v);
                     }
+                    // 子模板里 `$smarty.tpl` 应该是它自己，不是"从哪里 include 进来"的
+                    let mut sm = self.smarty_map();
+                    sm.insert("tpl".into(), Value::String(name.clone()));
+                    scope.insert("smarty".to_string(), Value::Object(sm));
                     self.depth += 1;
                     let prev = std::mem::replace(&mut self.current, name);
                     let prev_line = std::mem::replace(&mut self.line, 0);
@@ -403,6 +407,61 @@ impl<'a> Rt<'a> {
                         out.push_str("</option>");
                     }
                     out.push_str("</select>");
+                }
+                Stmt::Section {
+                    name,
+                    iter,
+                    start,
+                    step,
+                    max,
+                    body,
+                    else_,
+                } => {
+                    let v = self.eval(iter)?;
+                    let items = self.iter_items(v);
+                    if items.is_empty() {
+                        if let f @ (Flow::Break | Flow::Continue) = self.exec_flow(else_, out)? {
+                            return Ok(f);
+                        }
+                    } else {
+                        let total = items.len() as i64;
+                        let start = match start {
+                            Some(e) => self.num_of(e)? as i64,
+                            None => 0,
+                        };
+                        let step = match step {
+                            Some(e) => self.num_of(e)? as i64,
+                            None => 1,
+                        };
+                        if step == 0 {
+                            return Err(self.err("section 的 `step` 不能为 0"));
+                        }
+                        let max = match max {
+                            Some(e) => (self.num_of(e)? as i64).max(0),
+                            None => total,
+                        };
+                        let mut idx = start.max(0);
+                        let mut n = 0i64;
+                        while idx < total && n < max {
+                            if n as usize >= MAX_ITER {
+                                return Err(self.err("section 循环超过 100 万次，检查 `max`/`step`"));
+                            }
+                            // 每轮把 `$name` 绑成下标，`{$list[$i]}` 才写得顺手
+                            let mut scope = HashMap::with_capacity(3);
+                            scope.insert(name.clone(), Value::Number(idx.into()));
+                            scope.insert("smarty".to_string(), self.section_smarty(name, idx, total));
+                            self.scopes.push(scope);
+                            let f = self.exec_flow(body, out);
+                            self.scopes.pop();
+                            match f? {
+                                Flow::Normal => {}
+                                Flow::Continue => {}
+                                Flow::Break => break,
+                            }
+                            idx += step;
+                            n += 1;
+                        }
+                    }
                 }
                 Stmt::Strip(body) => {
                     let mut buf = String::new();
@@ -672,6 +731,35 @@ impl<'a> Rt<'a> {
     }
 
     /// `foreach` 展开成 `Vec<(键, 值)>`：数组给下标，对象给字段名。
+    /// 当前作用域里的 `$smarty` 对象（根作用域那份），克隆一份给子作用域改。
+    fn smarty_map(&self) -> serde_json::Map<String, Value> {
+        match self.scopes.first().and_then(|s| s.get("smarty")) {
+            Some(Value::Object(m)) => m.clone(),
+            _ => serde_json::Map::new(),
+        }
+    }
+
+    /// `{section}` 一轮的 `$smarty`：合并出一个 `smarty.section.<name>` 对象。
+    fn section_smarty(&self, name: &str, idx: i64, total: i64) -> Value {
+        let mut sm = self.smarty_map();
+        let mut s = serde_json::Map::new();
+        s.insert("index".into(), Value::Number(idx.into()));
+        s.insert("index_prev".into(), Value::Number((idx - 1).into()));
+        s.insert("index_next".into(), Value::Number((idx + 1).into()));
+        s.insert("iteration".into(), Value::Number((idx + 1).into()));
+        s.insert("rownum".into(), Value::Number((idx + 1).into()));
+        s.insert("first".into(), Value::Bool(idx == 0));
+        s.insert("last".into(), Value::Bool(idx + 1 == total));
+        s.insert("total".into(), Value::Number(total.into()));
+        s.insert("loop".into(), Value::Number(total.into()));
+        sm.entry("section".to_string())
+            .or_insert_with(|| Value::Object(serde_json::Map::new()));
+        if let Some(Value::Object(sections)) = sm.get_mut("section") {
+            sections.insert(name.to_string(), Value::Object(s));
+        }
+        Value::Object(sm)
+    }
+
     fn iter_items(&self, v: Value) -> Vec<(Value, Value)> {
         match v {
             Value::Array(a) => a

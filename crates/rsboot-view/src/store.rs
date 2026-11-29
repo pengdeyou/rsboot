@@ -29,6 +29,8 @@ use crate::{split_src, Error, Src};
 pub(crate) struct Store {
     /// 展开后的 AST：继承已合成，渲染只看这份。
     pub(crate) templates: HashMap<String, Arc<Vec<Stmt>>>,
+    /// `{include}` 图：模板名 → 它直接引用的模板。运维排查与 `Engine::dependencies` 用。
+    pub(crate) deps: HashMap<String, Vec<String>>,
 }
 
 impl Store {
@@ -238,13 +240,13 @@ fn compose_all(ast: &HashMap<String, AstEntry>) -> Result<Store, Error> {
     for (name, e) in ast {
         raw.insert(name.clone(), Arc::new(split_src(name, e.nodes.clone())?));
     }
-    check_refs(&raw)?;
+    let deps = check_refs(&raw)?;
     let mut templates = HashMap::with_capacity(raw.len());
     for name in raw.keys() {
         let mut stack = Vec::new();
         templates.insert(name.clone(), Arc::new(crate::compose(&raw, name, &mut stack)?));
     }
-    Ok(Store { templates })
+    Ok(Store { templates, deps })
 }
 
 /// 从内存源码构建（`Engine::add` 用，没有目录、没有缓存）。
@@ -253,13 +255,13 @@ pub(crate) fn build_srcs(srcs: &HashMap<String, Vec<Stmt>>) -> Result<Store, Err
     for (name, nodes) in srcs {
         raw.insert(name.clone(), Arc::new(split_src(name, nodes.clone())?));
     }
-    check_refs(&raw)?;
+    let deps = check_refs(&raw)?;
     let mut templates = HashMap::with_capacity(raw.len());
     for name in raw.keys() {
         let mut stack = Vec::new();
         templates.insert(name.clone(), Arc::new(crate::compose(&raw, name, &mut stack)?));
     }
-    Ok(Store { templates })
+    Ok(Store { templates, deps })
 }
 
 /// 模板名归一化：`a//b.tpl` → `a/b.tpl`，去掉 `./`，`..` 往上退一级。
@@ -316,6 +318,10 @@ fn refs_of(nodes: &[Stmt], line: &mut usize, out: &mut Vec<(String, usize)>) {
                 refs_of(else_, line, out);
             }
             Stmt::While { body, .. } => refs_of(body, line, out),
+            Stmt::Section { body, else_, .. } => {
+                refs_of(body, line, out);
+                refs_of(else_, line, out);
+            }
             Stmt::Capture { body, .. }
             | Stmt::Block { body, .. }
             | Stmt::Strip(body) => refs_of(body, line, out),
@@ -328,7 +334,7 @@ fn refs_of(nodes: &[Stmt], line: &mut usize, out: &mut Vec<(String, usize)>) {
 ///
 /// 运行期只差一次 `HashMap` 查找，但错误全部提前到启动：少了模板、引用
 /// 写错文件名、A include B include A，都不会等到某个页面被访问才炸。
-fn check_refs(raw: &HashMap<String, Arc<Src>>) -> Result<(), Error> {
+fn check_refs(raw: &HashMap<String, Arc<Src>>) -> Result<HashMap<String, Vec<String>>, Error> {
     let mut resolved: HashMap<String, Vec<(String, usize)>> = HashMap::new();
     for (name, src) in raw {
         let mut line = 0usize;
@@ -392,7 +398,12 @@ fn check_refs(raw: &HashMap<String, Arc<Src>>) -> Result<(), Error> {
     for name in resolved.keys() {
         dfs(name, &resolved, &mut Vec::new(), &mut done)?;
     }
-    Ok(())
+
+    // 只留名字：行号是给报错用的，运维看依赖图不需要
+    Ok(resolved
+        .into_iter()
+        .map(|(k, v)| (k, v.into_iter().map(|(t, _)| t).collect()))
+        .collect())
 }
 
 // ---- 热重载 ----

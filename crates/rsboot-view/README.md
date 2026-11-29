@@ -46,6 +46,7 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 - `Engine::func(name, |args| ...)`：注册自定义模板函数
 - `Engine::auto_escape(true)`：默认**开**，`|raw` 才原样输出
 - `Engine::timezone(8.0)`：`|date` / `$smarty.now_date` 的默认时区（默认 UTC）
+- `Engine::dependencies()` / `template_names()`：`{include}` 依赖图与已编译模板列表（运维排查用）
 - `Engine::render(name, &data)` / `render_with(name, &data, &ctx)` /
   `render_into(name, &data, &mut buf)` / `render_response(name, &data)` /
   `render_request(name, &data, request)`
@@ -64,6 +65,7 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 | `{while $cond}…{/while}` | 条件循环，100 万次上限兜底 |
 | `{break}` / `{continue}` | 跳出最内层循环 / 跳过本轮剩下的语句；编译期校验"必须在循环体里" |
 | `{strip}…{/strip}` | 去掉块内换行与行首行尾空白并接成一行；只对 HTML 结构用，正文会被压掉空格 |
+| `{section name=i loop=$arr start= step= max=}…{sectionelse}` | 下标循环；`$i` 绑成下标（`{$arr[$i]}`），另有 `$smarty.section.i.index`/`iteration`/`first`/`last`/`total` |
 | `{capture name="x"}…{/capture}` / `append=true` | 把渲染片段存进变量（回显要 `\|raw`） |
 | `{assign var="x" value=$y}` | 写当前作用域 |
 | `{include file="row.tpl" item=$it}` / `{include "x.tpl"}` | 引入子模板；参数进子作用域，父作用域只读；32 层上限 |
@@ -91,6 +93,9 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 ```rust
 view.render_with("p", &data, &json!({"now": 1704067200}))?  // 2024-01-01 00:00:00
 ```
+
+参数值可以是**裸词**（`name=i`、`values=odd`、`append=true`/`false`），按字符串字面量处理；
+`$var`、数字、字符串、算式仍按表达式求值。
 
 ### 修饰符（可链式）
 
@@ -163,7 +168,7 @@ let view = Engine::new()
 ## 测试
 
 ```sh
-cargo test -p rsboot-view     # 83 个单测：语法、继承、引用与成环、转义、修饰符、行号、
+cargo test -p rsboot-view     # 91 个单测：语法、继承、引用与成环、转义、修饰符、行号、
                              # $smarty、query 解码、.tplc 缓存、热重载、HTTP 接线
 ```
 

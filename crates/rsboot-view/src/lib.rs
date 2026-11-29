@@ -26,6 +26,7 @@
 //! | `{for $i=1 to 5 step 2}…{forelse}…{/for}` | 数字区间；默认步长 1，倒着数写 `step -1` |
 //! | `{while $cond}…{/while}` | 条件循环，100 万次上限兜底 |
 //! | `{strip}…{/strip}` | 去掉块内换行与行首行尾空白（只对 HTML 结构用，别包正文） |
+//! | `{section name=i loop=$arr start=0 step=1 max=9}…{sectionelse}` | 下标循环，`$i` 绑成下标，`$smarty.section.i.*` 有 `index`/`iteration`/`first`/`last`/`total` |
 //! | `{break}` / `{continue}` | 跳出最内层循环 / 跳过本轮剩下的语句；只能写在循环体里 |
 //! | `{capture name="x"}…{/capture}` / `append=true` | 把渲染片段存进变量（回显要 `\|raw`） |
 //! | `{assign var="x" value=$y}` | 往当前作用域写变量 |
@@ -87,6 +88,7 @@ mod store;
 pub use parse::SyntaxError;
 pub use render::escape_html;
 pub use store::now_secs;
+
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -491,6 +493,32 @@ impl Engine {
         Ok(rsboot::web::Response::html(html))
     }
 
+    /// 模板依赖图：每个模板直接 `{include}` 了谁（`{extends}` 已在编译期合并，不在表里）。
+    ///
+    /// 排查"改这个子模板会影响哪些页面"时用；按名字排序，输出稳定。
+    pub fn dependencies(&self) -> Vec<(String, Vec<String>)> {
+        let st = self.snapshot();
+        let mut v: Vec<(String, Vec<String>)> = st
+            .deps
+            .iter()
+            .map(|(k, list)| (k.clone(), list.clone()))
+            .collect();
+        for (_, list) in v.iter_mut() {
+            list.sort();
+            list.dedup();
+        }
+        v.sort();
+        v
+    }
+
+    /// 已编译的模板名列表（按名字排序）。
+    pub fn template_names(&self) -> Vec<String> {
+        let st = self.snapshot();
+        let mut v: Vec<String> = st.templates.keys().cloned().collect();
+        v.sort();
+        v
+    }
+
     pub(crate) fn global_values(&self) -> &HashMap<String, Value> {
         &self.globals
     }
@@ -708,6 +736,23 @@ fn resolve_one(tpl: &str, n: Stmt) -> Result<Stmt, Error> {
             body: resolve_paths(tpl, body)?,
             else_: resolve_paths(tpl, else_)?,
         },
+        Stmt::Section {
+            name,
+            iter,
+            start,
+            step,
+            max,
+            body,
+            else_,
+        } => Stmt::Section {
+            name,
+            iter,
+            start,
+            step,
+            max,
+            body: resolve_paths(tpl, body)?,
+            else_: resolve_paths(tpl, else_)?,
+        },
         Stmt::Strip(body) => Stmt::Strip(resolve_paths(tpl, body)?),
         Stmt::While { cond, body } => Stmt::While {
             cond,
@@ -835,6 +880,23 @@ fn replace_blocks(nodes: &[Stmt], overrides: &HashMap<String, Vec<Stmt>>) -> Vec
                 start: start.clone(),
                 end: end.clone(),
                 step: step.clone(),
+                body: replace_blocks(body, overrides),
+                else_: replace_blocks(else_, overrides),
+            },
+            Stmt::Section {
+                name,
+                iter,
+                start,
+                step,
+                max,
+                body,
+                else_,
+            } => Stmt::Section {
+                name: name.clone(),
+                iter: iter.clone(),
+                start: start.clone(),
+                step: step.clone(),
+                max: max.clone(),
                 body: replace_blocks(body, overrides),
                 else_: replace_blocks(else_, overrides),
             },
@@ -1631,5 +1693,118 @@ mod tests {
         assert_eq!(render::parse_tz_for_test("-03:30"), Some(-(3 * 3600 + 30 * 60)));
         assert_eq!(render::parse_tz_for_test("noon"), None);
         assert_eq!(render::parse_tz_for_test("20"), None);
+    }
+
+    // ---- v1.4：{section} / 诊断 ----
+
+    #[test]
+    fn section_walks_the_loop_with_a_bound_index() {
+        let e = engine()
+            .add(
+                "a",
+                "{section name=i loop=$list}{$list[$i]}({$i}:{$smarty.section.i.iteration}/{$smarty.section.i.total}){/section}",
+            )
+            .unwrap();
+        assert_eq!(
+            e.render("a", &json!({"list": ["a", "b"]})).unwrap(),
+            "a(0:1/2)b(1:2/2)"
+        );
+    }
+
+    #[test]
+    fn section_honors_start_step_and_max() {
+        let e = engine()
+            .add(
+                "a",
+                "{section name=i loop=$list start=1 max=2 step=1}{$list[$i]}{/section}",
+            )
+            .unwrap();
+        assert_eq!(
+            e.render("a", &json!({"list": [0, 1, 2, 3]})).unwrap(),
+            "12"
+        );
+    }
+
+    #[test]
+    fn section_reports_first_last_and_else_on_empty() {
+        let e = engine()
+            .add(
+                "a",
+                "{section name=i loop=$list}{if $smarty.section.i.first}F{/if}{$list[$i]}{if $smarty.section.i.last}L{/if}{sectionelse}none{/section}",
+            )
+            .unwrap();
+        assert_eq!(e.render("a", &json!({"list": [1, 2]})).unwrap(), "F12L");
+        assert_eq!(
+            e.render("a", &json!({"list": []})).unwrap(),
+            "none"
+        );
+    }
+
+    #[test]
+    fn section_supports_continue(){
+        let e = engine()
+            .add(
+                "a",
+                "{section name=i loop=$list}{if $list[$i] == 2}{continue}{/if}{$list[$i]}{/section}",
+            )
+            .unwrap();
+        assert_eq!(e.render("a", &json!({"list": [1, 2, 3]})).unwrap(), "13");
+    }
+
+    #[test]
+    fn section_step_zero_is_an_error() {
+        let e = engine()
+            .add("a", "{section name=i loop=$list step=0}x{/section}")
+            .unwrap();
+        let err = e.render("a", &json!({"list": [1]})).unwrap_err();
+        assert!(err.msg.contains("`step` 不能为 0"), "{err}");
+    }
+
+    #[test]
+    fn include_updates_smarty_tpl() {
+        let e = engine()
+            .add("row.tpl", "[{$smarty.tpl}]")
+            .unwrap()
+            .add("page.tpl", "{$smarty.tpl}{include file=\"row.tpl\"}")
+            .unwrap();
+        assert_eq!(
+            e.render("page.tpl", &json!({})).unwrap(),
+            "page.tpl[row.tpl]"
+        );
+    }
+
+    #[test]
+    fn dependencies_show_the_include_graph() {
+        let e = engine()
+            .add("row.tpl", "r")
+            .unwrap()
+            .add("head.tpl", "h")
+            .unwrap()
+            .add("page.tpl", "{include file=\"head.tpl\"}{include file=\"./row.tpl\"}")
+            .unwrap();
+        let deps = e.dependencies();
+        assert_eq!(
+            deps,
+            vec![
+                ("head.tpl".to_string(), vec![]),
+                ("page.tpl".to_string(), vec!["head.tpl".into(), "row.tpl".into()]),
+                ("row.tpl".to_string(), vec![]),
+            ]
+        );
+        assert_eq!(
+            e.template_names(),
+            vec!["head.tpl".to_string(), "page.tpl".into(), "row.tpl".into()]
+        );
+    }
+
+    #[test]
+    fn a_section_body_static_include_is_validated() {
+        let err = engine()
+            .add(
+                "a",
+                "{section name=i loop=$list}{include file=\"./nope.tpl\"}{/section}",
+            )
+            .unwrap_err();
+        assert!(err.msg.contains("未注册"), "{err}");
     }
 }

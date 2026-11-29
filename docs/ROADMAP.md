@@ -141,6 +141,7 @@ Mac 本机交替 5 轮 A/B（加流式前后）落在 57k–73k QPS、同代码�
 
 - [ ] `rsboot-static`：Linux `sendfile`（大文件零拷贝）+ 预压缩旁路（`.gz` / `.br` 存在就直接发，配 `content-encoding`）
 - [ ] `rsboot-static`：`Vary: Accept-Encoding`、`If-Modified-Since` 与 `If-None-Match` 并存时的优先级、目录列表默认关闭的显式参数
+- [x] `rsboot-view` v1.4：`{section}` 兼容（`$i` 绑下标 + `$smarty.section.i.*` 全套属性，`start`/`step`/`max`/`{sectionelse}`），参数支持裸词，`Engine::dependencies()` / `template_names()` 出 `{include}` 依赖图
 - [x] `rsboot-view` v1.3：`{strip}` 空白压缩（块内逐行 trim 再拼接，正文段落别包）、`|date` 时区（`Engine::timezone(8.0)` 默认 + 修饰符第二参数 `"+9"`/`"-5:30"` 覆盖，`$smarty.now_date` 跟随，`now` 仍是 unix 秒）
 - [x] `rsboot-view` v1.2：`{while}` + `{break}` / `{continue}`（控制流用 `Flow` 返回值逐层传递，循环消化、容器透传；`{break}` 在非循环体是编译错误，`while` 有 100 万次上限）
 - [x] `rsboot-view` v1.1（含 v1.0）：`{for}`/`{capture}`/循环属性（`$it@index` 等）/带参 `include`/`{cycle}`/`{html_select}`/`globals`/`render_response`，修饰符补 `|date` `|number_format` `|substr` `|replace` `|split` `|pad` `|repeat` `|capitalize` `|urlencode` `|strip_tags`，运行期错误带 `模板:行`
