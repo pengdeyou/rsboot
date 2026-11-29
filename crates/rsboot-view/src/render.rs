@@ -51,7 +51,7 @@ const MAX_ITER: usize = 1_000_000;
 ///
 /// 顺序是"内建先写、上下文后覆盖"：`ctx` 里带 `now` 就按调用方的来——
 /// 测试要固定时间、或者页面要按用户时区显示时，它会覆盖掉默认值。
-fn smarty(tpl: &str, ctx: &Value) -> Value {
+fn smarty(tpl: &str, ctx: &Value, tz: i32) -> Value {
     // ctx 里的 `now` 优先：`now_date` 必须跟着它走，否则两个字段自相矛盾
     let now = ctx
         .get("now")
@@ -61,7 +61,7 @@ fn smarty(tpl: &str, ctx: &Value) -> Value {
     m.insert("now".into(), Value::Number(now.into()));
     m.insert(
         "now_date".into(),
-        Value::String(format_date(now, "%Y-%m-%d %H:%M:%S")),
+        Value::String(format_date(now + i64::from(tz), "%Y-%m-%d %H:%M:%S")),
     );
     m.insert("tpl".into(), Value::String(tpl.to_string()));
     m.insert(
@@ -95,7 +95,7 @@ impl<'a> Rt<'a> {
                 root.insert(k.clone(), v.clone());
             }
         }
-        root.insert("smarty".to_string(), smarty(name, ctx));
+        root.insert("smarty".to_string(), smarty(name, ctx, engine.tz()));
         Self {
             engine,
             store,
@@ -404,6 +404,13 @@ impl<'a> Rt<'a> {
                     }
                     out.push_str("</select>");
                 }
+                Stmt::Strip(body) => {
+                    let mut buf = String::new();
+                    if let f @ (Flow::Break | Flow::Continue) = self.exec_flow(body, &mut buf)? {
+                        return Ok(f);
+                    }
+                    out.push_str(&strip_ws(&buf));
+                }
                 Stmt::While { cond, body } => {
                     let mut n = 0usize;
                     loop {
@@ -465,7 +472,7 @@ impl<'a> Rt<'a> {
                 for x in args {
                     a.push(self.eval(x)?);
                 }
-                let (v2, esc2) = apply_mod(name, v, &a)
+                let (v2, esc2) = apply_mod(name, v, &a, self.engine.tz())
                     .map_err(|m| self.err(format!("修饰符 `{name}` 失败：{m}")))?;
                 escaped |= esc2;
                 Ok((v2, escaped))
@@ -733,7 +740,7 @@ pub fn escape_html(s: &str) -> String {
 
 /// 修饰符。返回 `(新值, 是否已经安全)`——`escape` / `raw` / `nl2br` 之后
 /// 不能再转一次，否则 `&amp;` 会变成 `&amp;amp;`。
-fn apply_mod(name: &str, v: Value, args: &[Value]) -> Result<(Value, bool), String> {
+fn apply_mod(name: &str, v: Value, args: &[Value], tz: i32) -> Result<(Value, bool), String> {
     let as_str = |v: &Value| -> String {
         match v {
             Value::String(s) => s.clone(),
@@ -885,7 +892,12 @@ fn apply_mod(name: &str, v: Value, args: &[Value]) -> Result<(Value, bool), Stri
                 Value::String(s) => s.trim().parse().unwrap_or(0),
                 _ => 0,
             };
-            (Value::String(format_date(ts, &fmt)), false)
+            // 第二个参数可临时指定时区（`|date:"%H:%M":"+9"`），不写就用引擎默认
+            let off = match args.get(1).map(as_str) {
+                Some(s) => parse_tz(&s).ok_or_else(|| format!("时区偏移 `{s}` 看不懂"))?,
+                None => tz,
+            };
+            (Value::String(format_date(ts + i64::from(off), &fmt)), false)
         }
         "urlencode" => (Value::String(urlencode(&as_str(&v))), false),
         "strip_tags" => (Value::String(strip_tags(&as_str(&v))), false),
@@ -982,6 +994,47 @@ const MONTH_LONG: [&str; 12] = [
 /// 时间戳按 **UTC** 格式化。为什么不做本地时区：模板引擎不该读进程环境
 /// （`TZ` 一变输出就变，缓存和测试都没法稳定）。要本地时间就在数据里传
 /// 已经算好的字符串，或者传本地偏移后的时间戳。
+/// 时区偏移解析：`8` / `+8` / `-5` / `+05:30` / `-03:30` → 秒。
+fn parse_tz(s: &str) -> Option<i32> {
+    let t = s.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let (sign, rest) = match t.as_bytes()[0] {
+        b'+' => (1, &t[1..]),
+        b'-' => (-1, &t[1..]),
+        _ => (1, t),
+    };
+    let (h, m) = match rest.split_once(':') {
+        Some((h, m)) => (h, m),
+        None => (rest, "0"),
+    };
+    let hours: f64 = h.parse().ok()?;
+    let mins: f64 = m.parse().ok()?;
+    if !(0.0..=14.0).contains(&hours.abs()) || !(0.0..60.0).contains(&mins.abs()) {
+        return None;
+    }
+    Some(sign * (hours * 3600.0 + mins * 60.0) as i32)
+}
+
+/// 给测试用的薄封装：`parse_tz` 本身不对外。
+#[cfg(test)]
+pub(crate) fn parse_tz_for_test(s: &str) -> Option<i32> {
+    parse_tz(s)
+}
+
+/// `{strip}` 的实际动作：逐行去掉行首行尾空白、丢掉全空行，然后把各行首尾相接。
+///
+/// 与 Smarty 的 `{strip}` 同一取向：它假设块内是 HTML 结构而不是正文。文本一旦
+/// 靠空格分词（`<pre>`、行内多空格）就会被压掉，所以别把正文段落包进去。
+fn strip_ws(src: &str) -> String {
+    src.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("")
+}
+
 pub(crate) fn format_date(ts: i64, fmt: &str) -> String {
     let days = ts.div_euclid(86_400);
     let secs = ts.rem_euclid(86_400);

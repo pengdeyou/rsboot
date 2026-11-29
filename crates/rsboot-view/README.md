@@ -45,6 +45,7 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 - `Engine::globals(&json)`：每个模板都能用的常量（业务数据同名覆盖）
 - `Engine::func(name, |args| ...)`：注册自定义模板函数
 - `Engine::auto_escape(true)`：默认**开**，`|raw` 才原样输出
+- `Engine::timezone(8.0)`：`|date` / `$smarty.now_date` 的默认时区（默认 UTC）
 - `Engine::render(name, &data)` / `render_with(name, &data, &ctx)` /
   `render_into(name, &data, &mut buf)` / `render_response(name, &data)` /
   `render_request(name, &data, request)`
@@ -62,6 +63,7 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 | `{for $i=1 to 5 step 2}…{forelse}…{/for}` | 数字区间；默认步长 1，倒着数写 `step -1` |
 | `{while $cond}…{/while}` | 条件循环，100 万次上限兜底 |
 | `{break}` / `{continue}` | 跳出最内层循环 / 跳过本轮剩下的语句；编译期校验"必须在循环体里" |
+| `{strip}…{/strip}` | 去掉块内换行与行首行尾空白并接成一行；只对 HTML 结构用，正文会被压掉空格 |
 | `{capture name="x"}…{/capture}` / `append=true` | 把渲染片段存进变量（回显要 `\|raw`） |
 | `{assign var="x" value=$y}` | 写当前作用域 |
 | `{include file="row.tpl" item=$it}` / `{include "x.tpl"}` | 引入子模板；参数进子作用域，父作用域只读；32 层上限 |
@@ -98,7 +100,9 @@ view.render_with("p", &data, &json!({"now": 1704067200}))?  // 2024-01-01 00:00:
 `|number_format:2[:"."][:","]` `|date:"%Y-%m-%d %H:%M:%S"` `|urlencode`
 `|strip_tags` `|json`
 
-`|date` 按 **UTC** 格式化（模板引擎不读进程时区）；要本地时间就在数据里传算好的字符串。
+`|date` 默认按 **UTC**，`Engine::timezone(8.0)` 改默认时区；要单个字段换时区就在
+修饰符里加第二个参数：`{$ts|date:"%H:%M":"+9"}`、`{$ts|date:"%H:%M":"-5:30"}`。
+`$smarty.now` 永远是 unix 秒（绝对时刻），`$smarty.now_date` 跟着时区走。
 `|json` 会把 `< > & '` 转成 `\uXXXX`，可以直接塞进 `<script>`。
 
 ## 模板引用与继承
@@ -159,11 +163,11 @@ let view = Engine::new()
 ## 测试
 
 ```sh
-cargo test -p rsboot-view     # 76 个单测：语法、继承、引用与成环、转义、修饰符、行号、
+cargo test -p rsboot-view     # 83 个单测：语法、继承、引用与成环、转义、修饰符、行号、
                              # $smarty、query 解码、.tplc 缓存、热重载、HTTP 接线
 ```
 
 ## 明确不做
 
-JS 渲染、自定义定界符、`{strip}` 空白压缩、`{switch}`、模板里跑任意表达式（只认
+JS 渲染、自定义定界符、`{switch}`、模板里跑任意表达式（只认
 `$var` / 字面量 / 四则与比较），以及"`{include}` 内联展开"（会让共享模板复制成 N 份）。

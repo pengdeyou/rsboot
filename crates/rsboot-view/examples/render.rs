@@ -68,6 +68,17 @@ fn main() {
             .unwrap()
     );
 
+    // `{strip}` 压掉结构空白；`|date` 用引擎时区（东八区）
+    let s2 = Engine::new()
+        .timezone(8.0)
+        .add(
+            "s",
+            "<ul>{strip}\n  {foreach $xs as $x}\n    <li>{$x}</li>\n  {/foreach}\n{/strip}</ul>\
+             <p>{$ts|date:\"%Y-%m-%d %H:%M\"}</p>",
+        )
+        .unwrap();
+    println!("{}", s2.render("s", &json!({"xs": [1, 2], "ts": 1735689600})).unwrap());
+
     // `{while}` + `{break}`：先按 key 分页凑够 3 条就停
     let w = Engine::new()
         .add(

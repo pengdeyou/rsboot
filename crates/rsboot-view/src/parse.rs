@@ -109,6 +109,9 @@ pub enum Stmt {
         append: bool,
         body: Vec<Stmt>,
     },
+    /// `{strip}…{/strip}`：把块内的换行与行首行尾空白清掉，再把各行接起来。
+    /// HTML 渲染期的空白无关紧要，但一个 `{foreach}` 生成的表格能因此小一截。
+    Strip(Vec<Stmt>),
     /// `{while $cond}…{/while}`。和 `for` 一样属于"可能写不停"的结构，
     /// 渲染期有 100 万次上限兜底。
     While {
@@ -320,6 +323,13 @@ impl<'a> P<'a> {
             }
             "for" => self.for_loop(rest, line),
             "foreach" => self.foreach(rest, line),
+            "strip" => {
+                let (body, term) = self.nodes(&["/strip"])?;
+                if term.is_none() {
+                    return Err(SyntaxError::new(line, "strip 缺少 `{/strip}`"));
+                }
+                Ok(Stmt::Strip(body))
+            }
             "while" => {
                 let cond = parse_expr(rest, line)?;
                 self.loops += 1;

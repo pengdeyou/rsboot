@@ -25,6 +25,7 @@
 //! | `{$it@index}` `@iteration` `@first` `@last` `@total` `@key` | 循环属性，只在 `foreach` 体内有效 |
 //! | `{for $i=1 to 5 step 2}…{forelse}…{/for}` | 数字区间；默认步长 1，倒着数写 `step -1` |
 //! | `{while $cond}…{/while}` | 条件循环，100 万次上限兜底 |
+//! | `{strip}…{/strip}` | 去掉块内换行与行首行尾空白（只对 HTML 结构用，别包正文） |
 //! | `{break}` / `{continue}` | 跳出最内层循环 / 跳过本轮剩下的语句；只能写在循环体里 |
 //! | `{capture name="x"}…{/capture}` / `append=true` | 把渲染片段存进变量（回显要 `\|raw`） |
 //! | `{assign var="x" value=$y}` | 往当前作用域写变量 |
@@ -39,7 +40,10 @@
 //! 修饰符（可链式）：`escape` `raw` `upper` `lower` `trim` `capitalize`
 //! `nl2br` `default:x` `length`/`count` `truncate:n[:suffix]` `substr:start[:len]`
 //! `replace:"a":"b"` `split:","` `join:sep` `pad:n:"0"` `repeat:n`
-//! `number_format:2` `date:"%Y-%m-%d"` `urlencode` `strip_tags` `json`。
+//! `number_format:2` `date:"%Y-%m-%d"[:"+8"]` `urlencode` `strip_tags` `json`。
+//!
+//! `|date` 默认按 UTC；`Engine::timezone(8.0)` 改默认时区，修饰符第二个参数可
+//! 临时覆盖（`+9`、`-5:30`）。
 //!
 //! 内建变量：`$smarty.now`（渲染时刻的 unix 秒）、`$smarty.now_date`（UTC 串）、
 //! `$smarty.tpl`（当前模板名）、`$smarty.version`；带请求上下文渲染时还有
@@ -149,6 +153,9 @@ pub struct Engine {
     /// 每次渲染都会先铺进根作用域的常量（站点名、版本号之类）。
     globals: HashMap<String, Value>,
     auto_escape: bool,
+    /// `|date` 与 `$smarty.now_date` 用的时区偏移（秒）。模板引擎不读进程时区，
+    /// 但 Web 页面几乎总是要显示本地时间，所以偏移做成显式配置。
+    tz: i32,
     /// `add_dir` 的根目录，热重载与缓存都靠它。
     dir_root: Option<PathBuf>,
     /// `.tplc` 缓存文件路径。
@@ -189,6 +196,7 @@ impl Engine {
             funcs: HashMap::new(),
             globals: HashMap::new(),
             auto_escape: true,
+            tz: 0,
             dir_root: None,
             cache: None,
             hot: None,
@@ -198,6 +206,15 @@ impl Engine {
     }
 
     // ---- 构建 ----
+
+    /// 时区偏移（小时，可为小数，如 `8` / `5.5` / `-5`）。默认 0 = UTC。
+    ///
+    /// 只影响 `|date` 与 `$smarty.now_date`，`$smarty.now` 始终是 unix 秒
+    /// （那是绝对时刻，不该带时区）。
+    pub fn timezone(mut self, hours: f64) -> Self {
+        self.tz = (hours * 3600.0) as i32;
+        self
+    }
 
     /// 是否自动做 HTML 转义（默认开，见模块文档）。
     pub fn auto_escape(mut self, on: bool) -> Self {
@@ -485,6 +502,10 @@ impl Engine {
     pub(crate) fn is_auto_escape(&self) -> bool {
         self.auto_escape
     }
+
+    pub(crate) fn tz(&self) -> i32 {
+        self.tz
+    }
 }
 
 fn not_found(name: &str) -> Error {
@@ -687,6 +708,7 @@ fn resolve_one(tpl: &str, n: Stmt) -> Result<Stmt, Error> {
             body: resolve_paths(tpl, body)?,
             else_: resolve_paths(tpl, else_)?,
         },
+        Stmt::Strip(body) => Stmt::Strip(resolve_paths(tpl, body)?),
         Stmt::While { cond, body } => Stmt::While {
             cond,
             body: resolve_paths(tpl, body)?,
@@ -816,6 +838,7 @@ fn replace_blocks(nodes: &[Stmt], overrides: &HashMap<String, Vec<Stmt>>) -> Vec
                 body: replace_blocks(body, overrides),
                 else_: replace_blocks(else_, overrides),
             },
+            Stmt::Strip(body) => Stmt::Strip(replace_blocks(body, overrides)),
             Stmt::While { cond, body } => Stmt::While {
                 cond: cond.clone(),
                 body: replace_blocks(body, overrides),
@@ -1538,5 +1561,75 @@ mod tests {
             .add("a", "{while $ok}{include file=\"./nope.tpl\"}{/while}")
             .unwrap_err();
         assert!(err.msg.contains("未注册"), "{err}");
+    }
+
+    // ---- v1.3：{strip} / 时区 ----
+
+    #[test]
+    fn strip_collapses_the_whitespace_between_tags() {
+        let e = engine()
+            .add(
+                "a",
+                "<ul>{strip}\n  {foreach $list as $x}\n    <li>{$x}</li>\n  {/foreach}\n{/strip}</ul>",
+            )
+            .unwrap();
+        assert_eq!(
+            e.render("a", &json!({"list": [1, 2]})).unwrap(),
+            "<ul><li>1</li><li>2</li></ul>"
+        );
+    }
+
+    #[test]
+    fn strip_keeps_the_text_itself() {
+        let e = engine().add("a", "{strip}\n  a b \n  c\n{/strip}").unwrap();
+        assert_eq!(e.render("a", &json!({})).unwrap(), "a bc");
+    }
+
+    #[test]
+    fn strip_body_static_include_is_validated() {
+        let err = engine()
+            .add("a", "{strip}{include file=\"./nope.tpl\"}{/strip}")
+            .unwrap_err();
+        assert!(err.msg.contains("未注册"), "{err}");
+    }
+
+    #[test]
+    fn timezone_shifts_now_date_and_date_modifier() {
+        let e = engine()
+            .timezone(8.0)
+            .add("a", "{$smarty.now_date}|{$ts|date:\"%Y-%m-%d %H:%M\"}")
+            .unwrap();
+        // 2024-01-01 00:00:00 UTC → 东八区 08:00
+        let out = e
+            .render_with("a", &json!({"ts": 1_704_067_200}), &json!({"now": 1_704_067_200}))
+            .unwrap();
+        assert_eq!(out, "2024-01-01 08:00:00|2024-01-01 08:00");
+    }
+
+    #[test]
+    fn date_modifier_can_override_the_timezone() {
+        let e = engine()
+            .timezone(8.0)
+            .add("a", "{$ts|date:\"%H:%M\":\"0\"}/{$ts|date:\"%H:%M\":\"-5:30\"}")
+            .unwrap();
+        let out = e.render("a", &json!({"ts": 1_704_067_200})).unwrap();
+        assert_eq!(out, "00:00/18:30");
+    }
+
+    #[test]
+    fn a_nonsense_timezone_is_a_render_error() {
+        let e = engine().add("a", "{$ts|date:\"%H\":\"noon\"}").unwrap();
+        let err = e.render("a", &json!({"ts": 0})).unwrap_err();
+        assert!(err.msg.contains("时区偏移"), "{err}");
+    }
+
+    #[test]
+    fn parse_tz_accepts_the_common_forms() {
+        assert_eq!(render::parse_tz_for_test("8"), Some(8 * 3600));
+        assert_eq!(render::parse_tz_for_test("-5"), Some(-5 * 3600));
+        assert_eq!(render::parse_tz_for_test("+05:30"), Some(5 * 3600 + 30 * 60));
+        assert_eq!(render::parse_tz_for_test("-03:30"), Some(-(3 * 3600 + 30 * 60)));
+        assert_eq!(render::parse_tz_for_test("noon"), None);
+        assert_eq!(render::parse_tz_for_test("20"), None);
     }
 }
