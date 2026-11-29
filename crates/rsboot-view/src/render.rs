@@ -803,6 +803,66 @@ fn num(v: f64) -> serde_json::Number {
     }
 }
 
+/// 百分号编码：只放过 RFC 3986 的 unreserved 集合。
+fn percent_encode(s: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(s.len() * 3);
+    for b in s.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(*b as char)
+            }
+            b' ' => out.push_str("%20"),
+            _ => {
+                out.push('%');
+                out.push(HEX[(b >> 4) as usize] as char);
+                out.push(HEX[(b & 15) as usize] as char);
+            }
+        }
+    }
+    out
+}
+
+/// 塞进 `<script>` 字符串字面量里：引号、反斜杠、换行、`</` 都转成 `\uXXXX`。
+fn escape_js(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 8);
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\'' => out.push_str("\\u0027"),
+            '"' => out.push_str("\\u0022"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '<' => out.push_str("\\u003C"),
+            '>' => out.push_str("\\u003E"),
+            '&' => out.push_str("\\u0026"),
+            '`' => out.push_str("\\u0060"),
+            '/' => out.push_str("\\/"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// 放进 HTML 属性值里：除五个基本实体外，`=` 与反引号也实体化（防未加引号的属性被截断）。
+fn escape_attr(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 8);
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            '=' => out.push_str("&#61;"),
+            '`' => out.push_str("&#96;"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
 /// HTML 转义。`& < > " '` 五个字符，覆盖属性值与文本两种位置。
 pub fn escape_html(s: &str) -> String {
     if !s
@@ -842,7 +902,18 @@ fn apply_mod(name: &str, v: Value, args: &[Value], tz: i32) -> Result<(Value, bo
         args.get(i).map(as_str).unwrap_or_else(|| dflt.to_string())
     };
     Ok(match name {
-        "escape" | "e" | "html" => (Value::String(escape_html(&as_str(&v))), true),
+        "escape" | "e" | "html" => {
+            let mode = arg_str(0, "html");
+            let src = as_str(&v);
+            let out = match mode.as_str() {
+                "url" | "urlencode" | "urlpathinfo" => percent_encode(&src),
+                "js" | "javascript" => escape_js(&src),
+                "attr" | "htmlall" => escape_attr(&src),
+                "html" | "" => escape_html(&src),
+                other => return Err(format!("`escape` 不认识模式 `{other}`")),
+            };
+            (Value::String(out), true)
+        }
         // 明确要求原样输出（内容由后端自己保证安全）
         "raw" => (v, true),
         "upper" => (Value::String(as_str(&v).to_uppercase()), false),

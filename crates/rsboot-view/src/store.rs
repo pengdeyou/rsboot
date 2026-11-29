@@ -31,6 +31,8 @@ pub(crate) struct Store {
     pub(crate) templates: HashMap<String, Arc<Vec<Stmt>>>,
     /// `{include}` 图：模板名 → 它直接引用的模板。运维排查与 `Engine::dependencies` 用。
     pub(crate) deps: HashMap<String, Vec<String>>,
+    /// 模板源文件总字节（`Engine::stats` 用）
+    pub(crate) bytes: usize,
 }
 
 impl Store {
@@ -174,6 +176,7 @@ pub(crate) fn build(
     })?;
     let disk = cache.and_then(load_cache);
     let mut ast: HashMap<String, AstEntry> = HashMap::with_capacity(files.len());
+    let mut bytes = 0usize;
 
     for (name, path) in files {
         let md = std::fs::metadata(&path).map_err(|e| Error {
@@ -182,6 +185,7 @@ pub(crate) fn build(
             msg: format!("读取失败：{e}"),
         })?;
         let (mtime, size) = stamp(&md);
+        bytes += size as usize;
         let reuse = |e: &AstEntry| e.mtime == mtime && e.size == size;
 
         if let Some(e) = prior.and_then(|p| p.get(&name)).filter(|e| reuse(e)) {
@@ -227,7 +231,7 @@ pub(crate) fn build(
         );
     }
 
-    let store = compose_all(&ast)?;
+    let store = compose_all(&ast, bytes)?;
     if let Some(p) = cache {
         save_cache(p, &ast);
     }
@@ -235,7 +239,7 @@ pub(crate) fn build(
 }
 
 /// 打出 `raw` + `templates` 两份表。
-fn compose_all(ast: &HashMap<String, AstEntry>) -> Result<Store, Error> {
+fn compose_all(ast: &HashMap<String, AstEntry>, bytes: usize) -> Result<Store, Error> {
     let mut raw = HashMap::with_capacity(ast.len());
     for (name, e) in ast {
         raw.insert(name.clone(), Arc::new(split_src(name, e.nodes.clone())?));
@@ -246,7 +250,11 @@ fn compose_all(ast: &HashMap<String, AstEntry>) -> Result<Store, Error> {
         let mut stack = Vec::new();
         templates.insert(name.clone(), Arc::new(crate::compose(&raw, name, &mut stack)?));
     }
-    Ok(Store { templates, deps })
+    Ok(Store {
+        templates,
+        deps,
+        bytes,
+    })
 }
 
 /// 从内存源码构建（`Engine::add` 用，没有目录、没有缓存）。
@@ -261,7 +269,11 @@ pub(crate) fn build_srcs(srcs: &HashMap<String, Vec<Stmt>>) -> Result<Store, Err
         let mut stack = Vec::new();
         templates.insert(name.clone(), Arc::new(crate::compose(&raw, name, &mut stack)?));
     }
-    Ok(Store { templates, deps })
+    Ok(Store {
+        templates,
+        deps,
+        bytes: 0,
+    })
 }
 
 /// 模板名归一化：`a//b.tpl` → `a/b.tpl`，去掉 `./`，`..` 往上退一级。

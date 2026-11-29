@@ -26,6 +26,12 @@
 //! | `{for $i=1 to 5 step 2}…{forelse}…{/for}` | 数字区间；默认步长 1，倒着数写 `step -1` |
 //! | `{while $cond}…{/while}` | 条件循环，100 万次上限兜底 |
 //! | `{strip}…{/strip}` | 去掉块内换行与行首行尾空白（只对 HTML 结构用，别包正文） |
+//! 修饰符里 `|escape` 有四种模式：`html`（默认）、`url`（百分号编码）、
+//! `js`（`\uXXXX`，可直接塞进 `<script>` 字符串）、`attr`（连 `=` 和反引号一起实体化）。
+//!
+//! `$smarty` 里还有 `get` / `post`（表单体）/ `cookies` / `server`（CGI 变量），
+//! 由 `Engine::render_request` 系列自动注入。
+//!
 //! | `{section name=i loop=$arr start=0 step=1 max=9}…{sectionelse}` | 下标循环，`$i` 绑成下标，`$smarty.section.i.*` 有 `index`/`iteration`/`first`/`last`/`total` |
 //! | `{break}` / `{continue}` | 跳出最内层循环 / 跳过本轮剩下的语句；只能写在循环体里 |
 //! | `{capture name="x"}…{/capture}` / `append=true` | 把渲染片段存进变量（回显要 `\|raw`） |
@@ -519,6 +525,23 @@ impl Engine {
         v
     }
 
+    /// 引擎现状快照，给 `/metrics` 或启动日志用。
+    pub fn stats(&self) -> Stats {
+        let st = self.snapshot();
+        let edges: usize = st.deps.values().map(|v| v.len()).sum();
+        Stats {
+            templates: st.templates.len(),
+            source_bytes: st.bytes,
+            include_edges: edges,
+            functions: self.funcs.len(),
+            globals: self.globals.len(),
+            auto_escape: self.auto_escape,
+            hot_reload: self.hot.is_some(),
+            cache: self.cache.is_some(),
+            reload_error: self.reload_error.lock().ok().and_then(|g| g.clone()),
+        }
+    }
+
     pub(crate) fn global_values(&self) -> &HashMap<String, Value> {
         &self.globals
     }
@@ -546,35 +569,94 @@ fn not_found(name: &str) -> Error {
 
 /// 把请求里能被模板安全读到的部分转成 `$smarty` 上下文的 JSON。
 ///
-/// `get` 是 query 参数（百分号解码、`+` 当空格），`params` 是路径参数。
+/// `get` 是 query 参数（百分号解码、`+` 当空格），`post` 是
+/// `application/x-www-form-urlencoded` 请求体，`params` 是路径参数，
+/// `cookies` 是 `Cookie` 头，`server` 是 CGI 风格的服务端变量。
 /// 同名多值只保留第一个——模板不是处理表单数组的地方。
 pub fn request_context(req: &rsboot::web::Request<'_>) -> Value {
     let mut get = Map::new();
-    for pair in req.query.split('&') {
-        if pair.is_empty() {
-            continue;
-        }
-        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-        let key = percent_decode_plus(k);
-        if key.is_empty() || get.contains_key(&key) {
-            continue;
-        }
-        get.insert(key, Value::String(percent_decode_plus(v)));
+    form_pairs(req.query, &mut get);
+    let mut post = Map::new();
+    if req
+        .headers
+        .get("content-type")
+        .map(|v| v.to_ascii_lowercase().starts_with("application/x-www-form-urlencoded"))
+        .unwrap_or(false)
+    {
+        let body = String::from_utf8_lossy(&req.body);
+        form_pairs(&body, &mut post);
     }
     let mut params = Map::new();
     for (k, v) in &req.params {
         params.insert(k.clone(), Value::String(v.clone()));
     }
 
+    let mut cookies = Map::new();
+    for (name, val) in req.headers.iter() {
+        if name.eq_ignore_ascii_case("cookie") {
+            for piece in val.split(';') {
+                let piece = piece.trim();
+                if piece.is_empty() {
+                    continue;
+                }
+                let (k, v) = piece.split_once('=').unwrap_or((piece, ""));
+                if !k.is_empty() && !cookies.contains_key(k) {
+                    cookies.insert(k.to_string(), Value::String(v.to_string()));
+                }
+            }
+        }
+    }
+
+    let mut server = Map::new();
+    server.insert(
+        "REQUEST_METHOD".into(),
+        Value::String(req.method.to_string()),
+    );
+    server.insert("REQUEST_URI".into(), Value::String(req.path.to_string()));
+    server.insert("QUERY_STRING".into(), Value::String(req.query.to_string()));
+    if let Some(peer) = &req.peer {
+        // `1.2.3.4:5678` → 去掉端口，模板里要的是地址
+        let ip = peer.rsplit_once(':').map(|(a, _)| a).unwrap_or(peer);
+        server.insert("REMOTE_ADDR".into(), Value::String(ip.to_string()));
+    }
+    for (name, val) in req.headers.iter() {
+        let mut key = String::with_capacity(name.len() + 5);
+        key.push_str("HTTP_");
+        for c in name.chars() {
+            key.push(if c == '-' { '_' } else { c.to_ascii_uppercase() });
+        }
+        if !server.contains_key(&key) {
+            server.insert(key, Value::String(val.to_string()));
+        }
+    }
+
     let mut sm = Map::new();
     sm.insert("get".into(), Value::Object(get));
+    sm.insert("post".into(), Value::Object(post));
     sm.insert("params".into(), Value::Object(params));
+    sm.insert("cookies".into(), Value::Object(cookies));
+    sm.insert("server".into(), Value::Object(server));
     sm.insert("path".into(), Value::String(req.path.to_string()));
     sm.insert("method".into(), Value::String(req.method.to_string()));
     if let Some(id) = req.request_id() {
         sm.insert("request_id".into(), Value::String(id.to_string()));
     }
     Value::Object(sm)
+}
+
+/// `k=v&k2=v2` 拆进 map；同名只留第一个，没有 `=` 的键是空串。
+fn form_pairs(s: &str, out: &mut Map<String, Value>) {
+    for pair in s.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        let key = percent_decode_plus(k);
+        if key.is_empty() || out.contains_key(&key) {
+            continue;
+        }
+        out.insert(key, Value::String(percent_decode_plus(v)));
+    }
 }
 
 /// query 里的 `+` 是空格（`application/x-www-form-urlencoded` 的约定）。
@@ -584,6 +666,21 @@ fn percent_decode_plus(s: &str) -> String {
     } else {
         rsboot::web::path::percent_decode(s)
     }
+}
+
+/// `Engine::stats()` 的输出：给运维看的只读快照。
+#[derive(Debug, Clone, Default)]
+pub struct Stats {
+    pub templates: usize,
+    pub source_bytes: usize,
+    pub include_edges: usize,
+    pub functions: usize,
+    pub globals: usize,
+    pub auto_escape: bool,
+    pub hot_reload: bool,
+    pub cache: bool,
+    /// 最近一次热重载失败的原因（成功时是 `None`）
+    pub reload_error: Option<String>,
 }
 
 /// 一份模板的渲染入口。
@@ -1795,6 +1892,78 @@ mod tests {
             e.template_names(),
             vec!["head.tpl".to_string(), "page.tpl".into(), "row.tpl".into()]
         );
+    }
+
+    #[test]
+    fn escape_modes_cover_url_js_and_attr() {
+        let e = engine()
+            .add(
+                "a",
+                "{$q|escape:\"url\"}|{$q|escape:\"js\"}|{$q|escape:\"attr\"}",
+            )
+            .unwrap();
+        // `中 文&x=1"` 分别走三条路
+        assert_eq!(
+            e.render("a", &json!({"q": "中 文&x=1\"'<"})).unwrap(),
+            "%E4%B8%AD%20%E6%96%87%26x%3D1%22%27%3C|中 文\\u0026x=1\\u0022\\u0027\\u003C|中 文&amp;x&#61;1&quot;&#39;&lt;"
+        );
+        let err = engine()
+            .add("b", "{$q|escape:\"nope\"}")
+            .unwrap()
+            .render("b", &json!({"q": "x"}))
+            .unwrap_err();
+        assert!(err.msg.contains("不认识模式"), "{err}");
+    }
+
+    #[test]
+    fn extends_chain_is_multi_level() {
+        let e = engine()
+            .add("base.tpl", "<{block name=title}base{/block}|{block name=body}b{/block}>")
+            .unwrap()
+            .add("mid.tpl", "{extends \"base.tpl\"}{block name=body}m{/block}")
+            .unwrap()
+            .add("leaf.tpl", "{extends \"./mid.tpl\"}{block name=title}leaf{/block}")
+            .unwrap();
+        // 叶子只覆盖 title，body 应保留中间层的覆盖，而不是回到 base 的默认
+        assert_eq!(e.render("leaf.tpl", &json!({})).unwrap(), "<leaf|m>");
+    }
+
+    #[test]
+    fn stats_report_size_and_caps() {
+        let e = engine()
+            .add("a.tpl", "0123456789")
+            .unwrap()
+            .add("b.tpl", "{include file=\"a.tpl\"}")
+            .unwrap();
+        let st = e.stats();
+        assert_eq!(st.templates, 2);
+        // 内存源码没有文件大小，字节数是 0（add_dir 才有）
+        assert_eq!(st.source_bytes, 0);
+        assert_eq!(st.include_edges, 1);
+        assert!(st.auto_escape);
+        assert!(!st.cache && !st.hot_reload);
+        assert!(st.reload_error.is_none());
+    }
+
+    #[test]
+    fn request_context_exposes_post_cookies_and_server() {
+        let mut req = rsboot::web::Request::new(rsboot::web::Method::Post, "/submit")
+            .with_query("q=1")
+            .with_header("content-type", "application/x-www-form-urlencoded")
+            .with_header("cookie", "sid=abc; theme=dark")
+            .with_header("user-agent", "probe/1")
+            .with_body("name=%E4%B8%9C&age=3");
+        req.peer = Some("1.2.3.4:5678".into());
+        let cx = request_context(&req);
+        assert_eq!(cx["post"]["name"], json!("东"));
+        assert_eq!(cx["post"]["age"], json!("3"));
+        assert_eq!(cx["cookies"]["sid"], json!("abc"));
+        assert_eq!(cx["cookies"]["theme"], json!("dark"));
+        assert_eq!(cx["server"]["REQUEST_METHOD"], json!("POST"));
+        assert_eq!(cx["server"]["QUERY_STRING"], json!("q=1"));
+        assert_eq!(cx["server"]["REMOTE_ADDR"], json!("1.2.3.4"));
+        assert_eq!(cx["server"]["HTTP_USER_AGENT"], json!("probe/1"));
+        assert_eq!(cx["server"]["HTTP_COOKIE"], json!("sid=abc; theme=dark"));
     }
 
     #[test]

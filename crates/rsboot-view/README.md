@@ -31,7 +31,7 @@ fn list(vm: Arc<Engine>) -> Result<Response, ApiError> {
 
 ```rust
 fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
-    // 模板里可以直接写 {$smarty.get.page} / {$smarty.params.id}
+    // 模板里可以直接写 {$smarty.get.page} / {$smarty.post.name} / {$smarty.cookies.sid} / {$smarty.params.id}
     Ok(vm.render_request_response("detail", &data, req)?)
 }
 ```
@@ -47,6 +47,7 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 - `Engine::auto_escape(true)`：默认**开**，`|raw` 才原样输出
 - `Engine::timezone(8.0)`：`|date` / `$smarty.now_date` 的默认时区（默认 UTC）
 - `Engine::dependencies()` / `template_names()`：`{include}` 依赖图与已编译模板列表（运维排查用）
+- `Engine::stats()`：模板数、源字节、include 边数、函数/全局数、热重载与缓存是否启用、最近一次重载错误
 - `Engine::render(name, &data)` / `render_with(name, &data, &ctx)` /
   `render_into(name, &data, &mut buf)` / `render_response(name, &data)` /
   `render_request(name, &data, request)`
@@ -84,7 +85,9 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 | `$smarty.now_date` | 同上的 `%Y-%m-%d %H:%M:%S` 串 |
 | `$smarty.tpl` | 当前模板名（`include` 时会变成子模板名） |
 | `$smarty.version` | 本 crate 版本 |
-| `$smarty.get` | query 参数（已百分号解码，`+` 当空格；同名取第一个） |
+| `$smarty.get` / `$smarty.post` | query / 表单体参数（已百分号解码，`+` 当空格；同名取第一个） |
+| `$smarty.cookies` | `Cookie` 头拆出来的键值 |
+| `$smarty.server` | CGI 风格变量：`REQUEST_METHOD`/`REQUEST_URI`/`QUERY_STRING`/`REMOTE_ADDR`，外加 `HTTP_*` 头 |
 | `$smarty.params` | 路径参数（路由抓出来的） |
 | `$smarty.path` / `$smarty.method` / `$smarty.request_id` | 请求行信息 |
 
@@ -168,7 +171,7 @@ let view = Engine::new()
 ## 测试
 
 ```sh
-cargo test -p rsboot-view     # 91 个单测：语法、继承、引用与成环、转义、修饰符、行号、
+cargo test -p rsboot-view     # 95 个单测：语法、继承、引用与成环、转义、修饰符、行号、
                              # $smarty、query 解码、.tplc 缓存、热重载、HTTP 接线
 ```
 
