@@ -47,7 +47,8 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 - `Engine::auto_escape(true)`：默认**开**，`|raw` 才原样输出
 - `Engine::timezone(8.0)`：`|date` / `$smarty.now_date` 的默认时区（默认 UTC）
 - `Engine::dependencies()` / `template_names()`：`{include}` 依赖图与已编译模板列表（运维排查用）
-- `Engine::stats()`：模板数、源字节、include 边数、函数/全局数、热重载与缓存是否启用、最近一次重载错误
+- `Engine::stats()`：模板数、源字节、include 边数、函数/全局数、热重载与缓存是否启用、`.tplc` 命中/未命中、最近一次重载错误
+- `Engine::error_page("500.tpl")` + `Engine::render_error(&err)`：渲染失败时输出 HTML 错误页（500，数据里有 `code`/`message`/`template`/`line`），没配或错误页自己写错就退回统一 JSON 错误体
 - `Engine::render(name, &data)` / `render_with(name, &data, &ctx)` /
   `render_into(name, &data, &mut buf)` / `render_response(name, &data)` /
   `render_request(name, &data, request)`
@@ -171,7 +172,7 @@ let view = Engine::new()
 ## 测试
 
 ```sh
-cargo test -p rsboot-view     # 95 个单测：语法、继承、引用与成环、转义、修饰符、行号、
+cargo test -p rsboot-view     # 98 个单测：语法、继承、引用与成环、转义、修饰符、行号、
                              # $smarty、query 解码、.tplc 缓存、热重载、HTTP 接线
 ```
 

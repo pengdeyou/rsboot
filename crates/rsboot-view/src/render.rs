@@ -767,10 +767,14 @@ impl<'a> Rt<'a> {
                 .enumerate()
                 .map(|(i, x)| (Value::Number(i.into()), x))
                 .collect(),
-            Value::Object(m) => m
-                .into_iter()
-                .map(|(k, x)| (Value::String(k), x))
-                .collect(),
+            Value::Object(m) => {
+                // 按 key 排序：serde_json 的迭代顺序取决于 `preserve_order`
+                // 特性，不排的话同一份数据在两台机器上可能渲染出不同顺序。
+                let mut v: Vec<(Value, Value)> =
+                    m.into_iter().map(|(k, x)| (Value::String(k), x)).collect();
+                v.sort_by(|a, b| a.0.as_str().cmp(&b.0.as_str()));
+                v
+            }
             _ => Vec::new(),
         }
     }

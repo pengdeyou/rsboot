@@ -33,6 +33,10 @@ pub(crate) struct Store {
     pub(crate) deps: HashMap<String, Vec<String>>,
     /// 模板源文件总字节（`Engine::stats` 用）
     pub(crate) bytes: usize,
+    /// `.tplc` 缓存命中数（复用 AST 的次数）
+    pub(crate) cache_hits: usize,
+    /// 需要重新解析的模板数
+    pub(crate) cache_misses: usize,
 }
 
 impl Store {
@@ -177,6 +181,8 @@ pub(crate) fn build(
     let disk = cache.and_then(load_cache);
     let mut ast: HashMap<String, AstEntry> = HashMap::with_capacity(files.len());
     let mut bytes = 0usize;
+    let mut cache_hits = 0usize;
+    let mut cache_misses = 0usize;
 
     for (name, path) in files {
         let md = std::fs::metadata(&path).map_err(|e| Error {
@@ -190,12 +196,15 @@ pub(crate) fn build(
 
         if let Some(e) = prior.and_then(|p| p.get(&name)).filter(|e| reuse(e)) {
             ast.insert(name.clone(), e.clone());
+            cache_hits += 1;
             continue;
         }
         if let Some(e) = disk.as_ref().and_then(|d| d.get(&name)).filter(|e| reuse(e)) {
             ast.insert(name.clone(), e.clone());
+            cache_hits += 1;
             continue;
         }
+        cache_misses += 1;
         let src = std::fs::read_to_string(&path).map_err(|e| Error {
             template: name.clone(),
             line: 0,
@@ -231,7 +240,7 @@ pub(crate) fn build(
         );
     }
 
-    let store = compose_all(&ast, bytes)?;
+    let store = compose_all(&ast, bytes, cache_hits, cache_misses)?;
     if let Some(p) = cache {
         save_cache(p, &ast);
     }
@@ -239,7 +248,12 @@ pub(crate) fn build(
 }
 
 /// 打出 `raw` + `templates` 两份表。
-fn compose_all(ast: &HashMap<String, AstEntry>, bytes: usize) -> Result<Store, Error> {
+fn compose_all(
+    ast: &HashMap<String, AstEntry>,
+    bytes: usize,
+    cache_hits: usize,
+    cache_misses: usize,
+) -> Result<Store, Error> {
     let mut raw = HashMap::with_capacity(ast.len());
     for (name, e) in ast {
         raw.insert(name.clone(), Arc::new(split_src(name, e.nodes.clone())?));
@@ -254,6 +268,8 @@ fn compose_all(ast: &HashMap<String, AstEntry>, bytes: usize) -> Result<Store, E
         templates,
         deps,
         bytes,
+        cache_hits,
+        cache_misses,
     })
 }
 
@@ -273,6 +289,8 @@ pub(crate) fn build_srcs(srcs: &HashMap<String, Vec<Stmt>>) -> Result<Store, Err
         templates,
         deps,
         bytes: 0,
+        cache_hits: 0,
+        cache_misses: 0,
     })
 }
 

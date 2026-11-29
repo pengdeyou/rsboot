@@ -29,6 +29,9 @@
 //! 修饰符里 `|escape` 有四种模式：`html`（默认）、`url`（百分号编码）、
 //! `js`（`\uXXXX`，可直接塞进 `<script>` 字符串）、`attr`（连 `=` 和反引号一起实体化）。
 //!
+//! 渲染失败想给浏览器一个像样的页面时用 `Engine::error_page("500.tpl")`，
+//! 再用 `Engine::render_error(&err)` 出 500；没配就退回统一 JSON 错误体。
+//!
 //! `$smarty` 里还有 `get` / `post`（表单体）/ `cookies` / `server`（CGI 变量），
 //! 由 `Engine::render_request` 系列自动注入。
 //!
@@ -173,6 +176,8 @@ pub struct Engine {
     ast: HashMap<String, AstEntry>,
     /// 热重载失败的原因（只记最近一次），运维接口可以取出来。
     reload_error: Mutex<Option<String>>,
+    /// 错误页模板名：`Engine::render_error` 会拿它渲染 500 页面。
+    error_page: Option<String>,
 }
 
 impl std::fmt::Debug for Engine {
@@ -210,6 +215,7 @@ impl Engine {
             hot: None,
             ast: HashMap::new(),
             reload_error: Mutex::new(None),
+            error_page: None,
         }
     }
 
@@ -538,8 +544,36 @@ impl Engine {
             auto_escape: self.auto_escape,
             hot_reload: self.hot.is_some(),
             cache: self.cache.is_some(),
+            cache_hits: st.cache_hits,
+            cache_misses: st.cache_misses,
             reload_error: self.reload_error.lock().ok().and_then(|g| g.clone()),
         }
+    }
+
+    /// 指定错误页模板：渲染失败时用它的输出当 500 页面，数据里带
+    /// `code`（固定 5000）/`message`/`template`/`line`。
+    pub fn error_page(mut self, name: impl Into<String>) -> Self {
+        self.error_page = Some(name.into());
+        self
+    }
+
+    /// 把渲染错误变成响应：配了错误页模板就渲染它（500 + HTML），
+    /// 没配或错误页自己也渲染失败就退回统一 JSON 错误体。
+    pub fn render_error(&self, err: &Error) -> rsboot::web::Response {
+        if let Some(name) = &self.error_page {
+            let data = serde_json::json!({
+                "code": rsboot::web::code::INTERNAL,
+                "message": err.msg,
+                "template": err.template,
+                "line": err.line,
+            });
+            if let Ok(html) = self.render(name, &data) {
+                let mut r = rsboot::web::Response::html(html);
+                r.status = rsboot::web::Status(500);
+                return r;
+            }
+        }
+        rsboot::web::IntoResponse::into_response(err.to_api_error())
     }
 
     pub(crate) fn global_values(&self) -> &HashMap<String, Value> {
@@ -679,6 +713,9 @@ pub struct Stats {
     pub auto_escape: bool,
     pub hot_reload: bool,
     pub cache: bool,
+    /// `.tplc` 缓存命中/未命中（没开缓存时都是 0）
+    pub cache_hits: usize,
+    pub cache_misses: usize,
     /// 最近一次热重载失败的原因（成功时是 `None`）
     pub reload_error: Option<String>,
 }
@@ -1964,6 +2001,71 @@ mod tests {
         assert_eq!(cx["server"]["REMOTE_ADDR"], json!("1.2.3.4"));
         assert_eq!(cx["server"]["HTTP_USER_AGENT"], json!("probe/1"));
         assert_eq!(cx["server"]["HTTP_COOKIE"], json!("sid=abc; theme=dark"));
+    }
+
+    #[test]
+    fn error_page_renders_html_and_falls_back_to_json() {
+        let e = engine()
+            .add("404.tpl", "<h1>{$code}</h1><p>{$message}</p><i>{$template}:{$line}</i>")
+            .unwrap()
+            .error_page("404.tpl");
+        let err = Error {
+            template: "bad".into(),
+            line: 1,
+            msg: "坏模板".into(),
+        };
+        let r = e.render_error(&err);
+        assert_eq!(r.status.0, 500);
+        let body = String::from_utf8(r.body).unwrap();
+        assert!(body.contains("<h1>5000</h1>"), "{body}");
+        assert!(body.contains("<p>坏模板</p>"), "{body}");
+
+        // 没配错误页 → 统一 JSON 错误体，不泄露模板路径
+        let plain = engine();
+        let r = plain.render_error(&err);
+        let body = String::from_utf8(r.body).unwrap();
+        assert!(body.contains("\"detail\""), "{body}");
+        assert_eq!(r.status.0, 500);
+
+        // 错误页模板自己写错 → 也不能 panic，退回 JSON
+        let broken = engine()
+            .add("e.tpl", "{$nope|nope}")
+            .unwrap()
+            .error_page("e.tpl");
+        let r = broken.render_error(&err);
+        assert_eq!(r.status.0, 500);
+    }
+
+    #[test]
+    fn foreach_over_object_sorts_keys() {
+        let e = engine()
+            .add("a", "{foreach $o as $k=>$v}{$k}={$v};{/foreach}")
+            .unwrap();
+        assert_eq!(
+            e.render("a", &json!({"o": {"b": 2, "a": 1, "c": 3}})).unwrap(),
+            "a=1;b=2;c=3;"
+        );
+    }
+
+    #[test]
+    fn stats_count_cache_hits_on_second_build() {
+        let dir = tmpdir("stats");
+        write(&dir, "a.tpl", "x");
+        write(&dir, "b.tpl", "y");
+        let e = Engine::new().add_dir(&dir).unwrap();
+        let first = e.stats();
+        assert_eq!(first.templates, 2);
+        assert!(first.source_bytes > 0);
+        assert_eq!(first.cache_misses, 2, "首次全都要解析");
+        assert_eq!(first.cache_hits, 0);
+
+        // 第二次启动：mtime+size 没变，全部走 .tplc
+        let e2 = Engine::new().add_dir(&dir).unwrap();
+        let second = e2.stats();
+        assert_eq!(second.cache_hits, 2);
+        assert_eq!(second.cache_misses, 0);
+        assert_eq!(second.source_bytes, first.source_bytes);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
