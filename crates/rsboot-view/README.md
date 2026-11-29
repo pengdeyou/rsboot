@@ -60,6 +60,8 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 | `{foreach $list as $it}` / `as $k => $v` / `{foreachelse}` | 迭代数组（键是下标）或对象（键是字段名） |
 | `{$it@index}` `@iteration` `@first` `@last` `@total` `@key` | 循环属性，只在 `foreach` 体内有效 |
 | `{for $i=1 to 5 step 2}…{forelse}…{/for}` | 数字区间；默认步长 1，倒着数写 `step -1` |
+| `{while $cond}…{/while}` | 条件循环，100 万次上限兜底 |
+| `{break}` / `{continue}` | 跳出最内层循环 / 跳过本轮剩下的语句；编译期校验"必须在循环体里" |
 | `{capture name="x"}…{/capture}` / `append=true` | 把渲染片段存进变量（回显要 `\|raw`） |
 | `{assign var="x" value=$y}` | 写当前作用域 |
 | `{include file="row.tpl" item=$it}` / `{include "x.tpl"}` | 引入子模板；参数进子作用域，父作用域只读；32 层上限 |
@@ -142,7 +144,9 @@ let view = Engine::new()
   `Arc`，正在跑的那次渲染看到的是同一份模板集合，没有"读到一半被换掉"的中间态。
 - **行号标记**：每个标签在 AST 里留一个 `At(line)`，运行期错误也能报 `模板:3:`。
 - **作用域是栈**：`foreach`/`include` 各压一层，`assign` 只影响最内层，不漏回父层。
-- **循环上限**：`for` 超过 100 万次直接报错，`include` 超过 32 层报环。
+- **循环上限**：`for` / `while` 超过 100 万次直接报错，`include` 超过 32 层报环。
+- **`{break}` 只在循环体里合法**：子模板独立编译、看不到外层循环，所以 `{break}`
+  写在被 include 的模板里是编译错误，而不是运行期"控制流乱跳"。
 - **不读请求 body**：表单原始内容进模板是 XSS 与隐私双重风险，要回显就自己传 `data`。
 
 ## 依赖
@@ -155,7 +159,7 @@ let view = Engine::new()
 ## 测试
 
 ```sh
-cargo test -p rsboot-view     # 68 个单测：语法、继承、引用与成环、转义、修饰符、行号、
+cargo test -p rsboot-view     # 76 个单测：语法、继承、引用与成环、转义、修饰符、行号、
                              # $smarty、query 解码、.tplc 缓存、热重载、HTTP 接线
 ```
 

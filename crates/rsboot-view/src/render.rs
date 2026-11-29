@@ -28,6 +28,17 @@ pub(crate) struct Rt<'a> {
     counters: HashMap<String, usize>,
 }
 
+/// 语句块的执行结果：正常走完，还是被 `{break}` / `{continue}` 打断。
+///
+/// 用返回值而不是异常：`exec_flow` 的每一层返回值都要显式决定"传上去还是自己消化"，
+/// 循环负责消化、容器负责传，`include` 传出去后由最外层的 `exec` 报错。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Flow {
+    Normal,
+    Break,
+    Continue,
+}
+
 /// include 的最大嵌套层数。环形 include 在运行期会无限递归，
 /// 与其栈溢出崩掉整个 worker，不如在第 32 层报一个明确的错。
 const MAX_DEPTH: usize = 32;
@@ -100,9 +111,21 @@ impl<'a> Rt<'a> {
         self.exec(nodes, out)
     }
 
+    /// 跑一段节点。`{break}`/`{continue}` 本来就不该跑到这里，真跑到了说明
+    /// `include`/`capture` 把它们带出了循环体，报错比"悄悄吞掉"好。
     fn exec(&mut self, nodes: &[Stmt], out: &mut String) -> Result<(), Error> {
+        match self.exec_flow(nodes, out)? {
+            Flow::Normal => Ok(()),
+            Flow::Break => Err(self.err("`{break}` 跑到了循环体外面")),
+            Flow::Continue => Err(self.err("`{continue}` 跑到了循环体外面")),
+        }
+    }
+
+    fn exec_flow(&mut self, nodes: &[Stmt], out: &mut String) -> Result<Flow, Error> {
         for n in nodes {
             match n {
+                Stmt::Break => return Ok(Flow::Break),
+                Stmt::Continue => return Ok(Flow::Continue),
                 Stmt::At(line) => self.line = *line,
                 Stmt::Text(t) => out.push_str(t),
                 Stmt::Literal(t) => out.push_str(t),
@@ -119,13 +142,19 @@ impl<'a> Rt<'a> {
                     for (cond, body) in arms {
                         let cv = self.eval(cond)?;
                         if self.truthy(&cv) {
-                            self.exec(body, out)?;
+                            if let f @ (Flow::Break | Flow::Continue) =
+                                self.exec_flow(body, out)?
+                            {
+                                return Ok(f);
+                            }
                             hit = true;
                             break;
                         }
                     }
                     if !hit {
-                        self.exec(else_, out)?;
+                        if let f @ (Flow::Break | Flow::Continue) = self.exec_flow(else_, out)? {
+                            return Ok(f);
+                        }
                     }
                 }
                 Stmt::For {
@@ -158,10 +187,14 @@ impl<'a> Rt<'a> {
                         let mut scope = HashMap::new();
                         scope.insert(var.clone(), Value::Number(num(i)));
                         self.scopes.push(scope);
-                        let r = self.exec(body, out);
+                        let f = self.exec_flow(body, out);
                         self.scopes.pop();
-                        r?;
                         i += step;
+                        match f? {
+                            Flow::Normal => {}
+                            Flow::Break => break,
+                            Flow::Continue => continue,
+                        }
                     }
                     if n == 0 {
                         self.exec(else_, out)?;
@@ -198,15 +231,21 @@ impl<'a> Rt<'a> {
                             scope.insert(p("key"), k.clone());
                             scope.insert(val.clone(), item);
                             self.scopes.push(scope);
-                            let r = self.exec(body, out);
+                            let f = self.exec_flow(body, out);
                             self.scopes.pop();
-                            r?;
+                            match f? {
+                                Flow::Normal => {}
+                                Flow::Continue => continue,
+                                Flow::Break => break,
+                            }
                         }
                     }
                 }
                 Stmt::Capture { name, append, body } => {
                     let mut buf = String::new();
-                    self.exec(body, &mut buf)?;
+                    if let f @ (Flow::Break | Flow::Continue) = self.exec_flow(body, &mut buf)? {
+                        return Ok(f);
+                    }
                     match (append, self.scopes.last_mut()) {
                         (true, Some(scope)) => {
                             let slot = scope
@@ -249,16 +288,22 @@ impl<'a> Rt<'a> {
                     let prev = std::mem::replace(&mut self.current, name);
                     let prev_line = std::mem::replace(&mut self.line, 0);
                     self.scopes.push(scope);
-                    let r = self.exec(nodes, out);
+                    let f = self.exec_flow(nodes, out);
                     self.scopes.pop();
                     self.current = prev;
                     self.line = prev_line;
                     self.depth -= 1;
-                    r?;
+                    if let f @ (Flow::Break | Flow::Continue) = f? {
+                        return Ok(f);
+                    }
                 }
                 // `{block}` 是个透明容器：继承已经在编译期展开完了，
                 // 渲染期它只是"把 body 原样跑一遍"。
-                Stmt::Block { body, .. } => self.exec(body, out)?,
+                Stmt::Block { body, .. } => {
+                    if let f @ (Flow::Break | Flow::Continue) = self.exec_flow(body, out)? {
+                        return Ok(f);
+                    }
+                }
                 // 写当前最内层作用域：`{foreach}` 里 assign 只影响这一轮迭代，
                 // 弹出就没了，这跟 PHP 里 for 循环内赋值不一样，但更不容易串味。
                 Stmt::Assign { name, expr } => {
@@ -359,6 +404,24 @@ impl<'a> Rt<'a> {
                     }
                     out.push_str("</select>");
                 }
+                Stmt::While { cond, body } => {
+                    let mut n = 0usize;
+                    loop {
+                        let cv = self.eval(cond)?;
+                        if !self.truthy(&cv) {
+                            break;
+                        }
+                        if n >= MAX_ITER {
+                            return Err(self.err("while 循环超过 100 万次，检查条件"));
+                        }
+                        n += 1;
+                        match self.exec_flow(body, out)? {
+                            Flow::Normal => {}
+                            Flow::Continue => continue,
+                            Flow::Break => break,
+                        }
+                    }
+                }
                 Stmt::Extends(_) => {
                     return Err(self.err("内部错误：`{extends}` 没有在编译期展开"))
                 }
@@ -379,7 +442,7 @@ impl<'a> Rt<'a> {
                 }
             }
         }
-        Ok(())
+        Ok(Flow::Normal)
     }
 
     /// 求值后再 `display`。分成两步是借用检查的要求，

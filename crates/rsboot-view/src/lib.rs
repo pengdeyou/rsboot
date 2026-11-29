@@ -24,6 +24,8 @@
 //! | `{foreach $list as $it}` / `as $k => $v` / `{foreachelse}` | 迭代数组或对象 |
 //! | `{$it@index}` `@iteration` `@first` `@last` `@total` `@key` | 循环属性，只在 `foreach` 体内有效 |
 //! | `{for $i=1 to 5 step 2}…{forelse}…{/for}` | 数字区间；默认步长 1，倒着数写 `step -1` |
+//! | `{while $cond}…{/while}` | 条件循环，100 万次上限兜底 |
+//! | `{break}` / `{continue}` | 跳出最内层循环 / 跳过本轮剩下的语句；只能写在循环体里 |
 //! | `{capture name="x"}…{/capture}` / `append=true` | 把渲染片段存进变量（回显要 `\|raw`） |
 //! | `{assign var="x" value=$y}` | 往当前作用域写变量 |
 //! | `{include file="x.tpl" item=$it}` | 引用子模板；参数进子作用域，父作用域只读 |
@@ -685,6 +687,10 @@ fn resolve_one(tpl: &str, n: Stmt) -> Result<Stmt, Error> {
             body: resolve_paths(tpl, body)?,
             else_: resolve_paths(tpl, else_)?,
         },
+        Stmt::While { cond, body } => Stmt::While {
+            cond,
+            body: resolve_paths(tpl, body)?,
+        },
         Stmt::Capture { name, append, body } => Stmt::Capture {
             name,
             append,
@@ -809,6 +815,10 @@ fn replace_blocks(nodes: &[Stmt], overrides: &HashMap<String, Vec<Stmt>>) -> Vec
                 step: step.clone(),
                 body: replace_blocks(body, overrides),
                 else_: replace_blocks(else_, overrides),
+            },
+            Stmt::While { cond, body } => Stmt::While {
+                cond: cond.clone(),
+                body: replace_blocks(body, overrides),
             },
             Stmt::Capture { name, append, body } => Stmt::Capture {
                 name: name.clone(),
@@ -1455,5 +1465,78 @@ mod tests {
         let e = Engine::new().add_dir(&dir).unwrap();
         assert_eq!(e.render("sub/page.tpl", &json!({})).unwrap(), "<body>子</body>");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ---- v1.2：while / break / continue ----
+
+    #[test]
+    fn while_loops_until_the_condition_turns_false() {
+        let e = engine()
+            .add("a", "{assign var=\"i\" value=0}{while $i < 3}{$i}{assign var=\"i\" value=$i+1}{/while}")
+            .unwrap();
+        assert_eq!(e.render("a", &json!({})).unwrap(), "012");
+    }
+
+    #[test]
+    fn break_leaves_the_innermost_loop_only() {
+        let e = engine()
+            .add(
+                "a",
+                "{for $i=1 to 3}[{foreach $list as $x}{if $x > 2}{break}{/if}{$x}{/foreach}]{/for}",
+            )
+            .unwrap();
+        assert_eq!(e.render("a", &json!({"list": [1, 2, 3, 4]})).unwrap(), "[12][12][12]");
+    }
+
+    #[test]
+    fn continue_skips_the_rest_of_the_iteration() {
+        let e = engine()
+            .add(
+                "a",
+                "{foreach $list as $x}{if $x == 2}{continue}{/if}{$x}{/foreach}",
+            )
+            .unwrap();
+        assert_eq!(e.render("a", &json!({"list": [1, 2, 3]})).unwrap(), "13");
+    }
+
+    #[test]
+    fn break_inside_for_keeps_the_counter_semantics() {
+        let e = engine()
+            .add("a", "{for $i=1 to 5}{if $i > 2}{break}{/if}{$i}{/for}")
+            .unwrap();
+        assert_eq!(e.render("a", &json!({})).unwrap(), "12");
+    }
+
+    #[test]
+    fn break_outside_a_loop_is_a_compile_error() {
+        let err = engine().add("a", "x{break}").unwrap_err();
+        assert!(err.msg.contains("只能在循环体里"), "{err}");
+        // if 里也不行：那仍然是"循环外面"
+        let err = engine().add("a", "{if true}{continue}{/if}").unwrap_err();
+        assert!(err.msg.contains("只能在循环体里"), "{err}");
+    }
+
+    #[test]
+    fn break_in_an_included_template_is_rejected() {
+        // 子模板是独立编译的，它自己看不到外层的循环，所以 `{break}` 在
+        // 子模板里没有意义——编译期就拒掉，别让它跑到运行期变成"控制流乱跳"。
+        let err = engine().add("row.tpl", "{break}").unwrap_err();
+        assert!(err.msg.contains("只能在循环体里"), "{err}");
+    }
+
+    #[test]
+    fn while_has_an_iteration_cap() {
+        // 条件恒真：靠 100 万次上限拦下来，而不是把 worker 卡死
+        let e = engine().add("a", "{while true}x{/while}").unwrap();
+        let err = e.render("a", &json!({})).unwrap_err();
+        assert!(err.msg.contains("超过 100 万次"), "{err}");
+    }
+
+    #[test]
+    fn while_body_static_include_is_validated() {
+        let err = engine()
+            .add("a", "{while $ok}{include file=\"./nope.tpl\"}{/while}")
+            .unwrap_err();
+        assert!(err.msg.contains("未注册"), "{err}");
     }
 }

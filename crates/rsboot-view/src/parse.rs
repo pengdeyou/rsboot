@@ -109,6 +109,16 @@ pub enum Stmt {
         append: bool,
         body: Vec<Stmt>,
     },
+    /// `{while $cond}…{/while}`。和 `for` 一样属于"可能写不停"的结构，
+    /// 渲染期有 100 万次上限兜底。
+    While {
+        cond: Expr,
+        body: Vec<Stmt>,
+    },
+    /// `{break}`：跳出最内层循环。
+    Break,
+    /// `{continue}`：跳过本轮剩下的语句，进下一轮。
+    Continue,
     /// `{include file="row.tpl" item=$it}`：模板名 + 传进子模板的参数。
     Include {
         tpl: Expr,
@@ -173,6 +183,7 @@ pub fn parse(src: &str) -> Result<Vec<Stmt>, SyntaxError> {
         src,
         i: 0,
         line: 1,
+        loops: 0,
     };
     let (nodes, term) = p.nodes(&[])?;
     if let Some((name, _)) = term {
@@ -186,6 +197,9 @@ struct P<'a> {
     src: &'a str,
     i: usize,
     line: usize,
+    /// 当前嵌套在几个循环体里。`{break}`/`{continue}` 只在 >0 时合法——
+    /// 写成编译期错误，比渲染时抛一个"控制流跑到模板外面"的怪错好。
+    loops: usize,
 }
 
 /// 结束一个块时遇到的标签：`{elseif $x}` 或 `{/if}`。
@@ -306,6 +320,36 @@ impl<'a> P<'a> {
             }
             "for" => self.for_loop(rest, line),
             "foreach" => self.foreach(rest, line),
+            "while" => {
+                let cond = parse_expr(rest, line)?;
+                self.loops += 1;
+                let r = self.nodes(&["/while"]);
+                self.loops -= 1;
+                let (body, term) = r?;
+                if term.is_none() {
+                    return Err(SyntaxError::new(line, "while 缺少 `{/while}`"));
+                }
+                Ok(Stmt::While { cond, body })
+            }
+            "break" | "continue" => {
+                if !rest.trim().is_empty() {
+                    return Err(SyntaxError::new(
+                        line,
+                        format!("`{{{name}}}` 不带参数"),
+                    ));
+                }
+                if self.loops == 0 {
+                    return Err(SyntaxError::new(
+                        line,
+                        format!("`{{{name}}}` 只能在循环体里用"),
+                    ));
+                }
+                Ok(if name == "break" {
+                    Stmt::Break
+                } else {
+                    Stmt::Continue
+                })
+            }
             "capture" => {
                 let mut name = None;
                 let mut append = false;
@@ -498,7 +542,10 @@ impl<'a> P<'a> {
             ),
             None => (parse_expr(tail, line)?, None),
         };
-        let (body, mut term) = self.nodes(&["/for", "forelse"])?;
+        self.loops += 1;
+        let r = self.nodes(&["/for", "forelse"]);
+        self.loops -= 1;
+        let (body, mut term) = r?;
         let mut else_ = Vec::new();
         loop {
             let Some((kind, _)) = term else {
@@ -537,7 +584,10 @@ impl<'a> P<'a> {
             ),
             None => (None, var_name(target, line)?),
         };
-        let (body, mut term) = self.nodes(&["/foreach", "foreachelse"])?;
+        self.loops += 1;
+        let r = self.nodes(&["/foreach", "foreachelse"]);
+        self.loops -= 1;
+        let (body, mut term) = r?;
         let mut else_ = Vec::new();
         loop {
             let Some((kind, _)) = term else {

@@ -315,6 +315,7 @@ fn refs_of(nodes: &[Stmt], line: &mut usize, out: &mut Vec<(String, usize)>) {
                 refs_of(body, line, out);
                 refs_of(else_, line, out);
             }
+            Stmt::While { body, .. } => refs_of(body, line, out),
             Stmt::Capture { body, .. } | Stmt::Block { body, .. } => refs_of(body, line, out),
             _ => {}
         }

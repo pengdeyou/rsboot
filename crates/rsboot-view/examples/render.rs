@@ -68,6 +68,16 @@ fn main() {
             .unwrap()
     );
 
+    // `{while}` + `{break}`：先按 key 分页凑够 3 条就停
+    let w = Engine::new()
+        .add(
+            "w",
+            "<p>{assign var=\"n\" value=0}{while $n < 9}{assign var=\"n\" value=$n+1}\
+             {if $n > 3}{break}{/if}{$n}{/while}</p>",
+        )
+        .unwrap();
+    println!("{}", w.render("w", &json!({})).unwrap());
+
     // 运行期错误也会指出模板和行号
     let broken = Engine::new().add("bad", "ok\n\n{$x|nope}").unwrap();
     let err = broken.render("bad", &json!({"x": 1})).unwrap_err();
