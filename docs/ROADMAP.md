@@ -141,6 +141,7 @@ Mac 本机交替 5 轮 A/B（加流式前后）落在 57k–73k QPS、同代码�
 
 - [ ] `rsboot-static`：Linux `sendfile`（大文件零拷贝）+ 预压缩旁路（`.gz` / `.br` 存在就直接发，配 `content-encoding`）
 - [ ] `rsboot-static`：`Vary: Accept-Encoding`、`If-Modified-Since` 与 `If-None-Match` 并存时的优先级、目录列表默认关闭的显式参数
+- [x] `rsboot-view` v1.9：`{cache}` 键加"入口模板"维度（同一片段被不同页面 include 不共享），`ttl` 支持表达式，`{break}` 在 cache/nocache 内的语义补测
 - [x] `rsboot-view` v1.8：`{nocache}`（`{cache}` 内按段切分，静态段各自缓存、动态段每次执行），`Stats` 增渲染次数/累计微秒，对象数字下标按字符串键查
 - [x] `rsboot-view` v1.7：`{cache name= ttl=}` 片段缓存（重建即失效），双引号字符串变量插值，`Stats` 增片段命中计数，`CACHE_FORMAT` 2
 - [x] `rsboot-view` v1.6：`Engine::error_page` / `render_error`（HTML 错误页 + JSON 兜底），`Stats` 增加 `.tplc` 命中/未命中，`{foreach}` 迭代对象按 key 排序

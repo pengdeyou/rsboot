@@ -29,7 +29,7 @@
 //! 修饰符里 `|escape` 有四种模式：`html`（默认）、`url`（百分号编码）、
 //! `js`（`\uXXXX`，可直接塞进 `<script>` 字符串）、`attr`（连 `=` 和反引号一起实体化）。
 //!
-//! 片段缓存是 `{cache name="x" ttl=60}…{/cache}`，里面对 `{nocache}` 包住的段
+//! 片段缓存是 `{cache name="x" ttl=60}…{/cache}`，键 = 入口模板|当前模板|name 求值结果，里面对 `{nocache}` 包住的段
 //! 每次重算（缓存段按 `key#0`、`key#1` 各自存，动态段直接执行）；键 = 模板名 + name 求值结果，
 //! 所以要让缓存跟着数据走就把数据拼进 name（`name="row-{$id}"`）；模板重建
 //! （`add` / `reload` / 热重载）会清空整张表，宁可多渲染一次也不给旧 HTML。
@@ -2294,6 +2294,59 @@ mod tests {
         let after = e.stats();
         assert_eq!(after.render_calls, 1);
         assert!(after.render_micros < 10_000, "单次渲染不该到 10 ms");
+    }
+
+    #[test]
+    fn cache_key_includes_the_entry_template() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let n = Arc::new(AtomicUsize::new(0));
+        let n1 = n.clone();
+        let e = engine()
+            .func("T", move |_| Ok(json!(n1.fetch_add(1, Ordering::Relaxed))))
+            .add("part.tpl", "{cache name=\"p\"}{T}{/cache}")
+            .unwrap()
+            .add("a.tpl", "{include file=\"part.tpl\"}")
+            .unwrap()
+            .add("b.tpl", "{include file=\"part.tpl\"}")
+            .unwrap();
+        // 同一个页面两次：命中，只算一次
+        assert_eq!(e.render("a.tpl", &json!({})).unwrap(), "0");
+        assert_eq!(e.render("a.tpl", &json!({})).unwrap(), "0");
+        // 另一个页面 include 同一片段：键不同，重新算
+        assert_eq!(e.render("b.tpl", &json!({})).unwrap(), "1");
+        assert_eq!(n.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn cache_ttl_accepts_an_expression() {
+        let e = engine()
+            .add("a", "{cache name=\"k\" ttl=$t}{$v}{/cache}")
+            .unwrap();
+        assert_eq!(e.render("a", &json!({"t": 0, "v": "x"})).unwrap(), "x");
+        // ttl=0 不过期：换个 v 仍然拿旧片段
+        assert_eq!(e.render("a", &json!({"t": 0, "v": "y"})).unwrap(), "x");
+    }
+
+    #[test]
+    fn break_inside_cache_escapes_the_loop() {
+        let e = engine()
+            .add(
+                "a",
+                "{foreach $xs as $x}{$x}{cache name=\"c\"}{break}{/cache}{/foreach}",
+            )
+            .unwrap();
+        assert_eq!(e.render("a", &json!({"xs": [1, 2, 3]})).unwrap(), "1");
+    }
+
+    #[test]
+    fn break_inside_nocache_also_escapes() {
+        let e = engine()
+            .add(
+                "a",
+                "{foreach $xs as $x}{$x}{cache name=\"d\"}{nocache}{break}{/nocache}{/cache}{/foreach}",
+            )
+            .unwrap();
+        assert_eq!(e.render("a", &json!({"xs": [1, 2, 3]})).unwrap(), "1");
     }
 
     #[test]

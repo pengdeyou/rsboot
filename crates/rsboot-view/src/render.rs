@@ -21,6 +21,9 @@ pub(crate) struct Rt<'a> {
     scopes: Vec<HashMap<String, Value>>,
     /// 当前模板名，出错时报给使用者。
     current: String,
+    /// 本次渲染的入口模板名。`{include}` 不会改它，用来给 `{cache}` 定作用域：
+    /// 同一个子模板被两个页面 include，缓存不该串。
+    root: String,
     /// 执行到的行号（`Stmt::At` 更新），出错时一起报。
     line: usize,
     depth: usize,
@@ -101,6 +104,7 @@ impl<'a> Rt<'a> {
             store,
             scopes: vec![root],
             current: name.to_string(),
+        root: name.to_string(),
             line: 0,
             depth: 0,
             counters: HashMap::new(),
@@ -466,7 +470,9 @@ impl<'a> Rt<'a> {
                 Stmt::Cache { name, ttl, body } => {
                     let n = self.eval(name)?;
                     // 键带上模板名：不同模板里同名片段互不串味。
-                    let key = format!("{}|{}", self.current, self.display(&n));
+                    // 键 = 入口模板|当前模板|name：同一片段被不同页面 include 时不共享，
+                    // 否则片段里读了父级数据就会串味。
+                    let key = format!("{}|{}|{}", self.root, self.current, self.display(&n));
                     let ttl_secs = match ttl {
                         Some(e) => {
                             let v = self.eval(e)?;

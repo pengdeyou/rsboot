@@ -67,7 +67,7 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 | `{while $cond}…{/while}` | 条件循环，100 万次上限兜底 |
 | `{break}` / `{continue}` | 跳出最内层循环 / 跳过本轮剩下的语句；编译期校验"必须在循环体里" |
 | `{strip}…{/strip}` | 去掉块内换行与行首行尾空白并接成一行；只对 HTML 结构用，正文会被压掉空格 |
-| `{cache name="x" ttl=60}…{/cache}` | 片段缓存：键是"模板名 + name 求值结果"，`ttl` 秒（0/省略 = 只随模板重载失效） |
+| `{cache name="x" ttl=60}…{/cache}` | 片段缓存：键是"入口模板 + 当前模板 + name 求值结果"，`ttl` 秒或表达式（0/省略 = 只随模板重载失效） |
 | `{nocache}…{/nocache}` | 在 `{cache}` 里标记"这段每次重算"；单独使用时是透明容器 |
 | `{section name=i loop=$arr start= step= max=}…{sectionelse}` | 下标循环；`$i` 绑成下标（`{$arr[$i]}`），另有 `$smarty.section.i.index`/`iteration`/`first`/`last`/`total` |
 | `{capture name="x"}…{/capture}` / `append=true` | 把渲染片段存进变量（回显要 `\|raw`） |
@@ -177,7 +177,7 @@ let view = Engine::new()
 ## 测试
 
 ```sh
-cargo test -p rsboot-view     # 107 个单测：语法、继承、引用与成环、转义、修饰符、行号、
+cargo test -p rsboot-view     # 111 个单测：语法、继承、引用与成环、转义、修饰符、行号、
                              # $smarty、query 解码、.tplc 缓存、热重载、HTTP 接线
 ```
 
