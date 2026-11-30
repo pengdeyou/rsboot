@@ -134,6 +134,9 @@ pub enum Stmt {
         ttl: Option<Expr>,
         body: Vec<Stmt>,
     },
+    /// `{nocache}…{/nocache}`：在 `{cache}` 块内标记"这段每次都重算"。
+    /// 单独使用时是个透明容器。
+    Nocache(Vec<Stmt>),
     /// `{strip}…{/strip}`：把块内的换行与行首行尾空白清掉，再把各行接起来。
     /// HTML 渲染期的空白无关紧要，但一个 `{foreach}` 生成的表格能因此小一截。
     Strip(Vec<Stmt>),
@@ -426,6 +429,13 @@ impl<'a> P<'a> {
                     return Err(SyntaxError::new(line, "cache 缺少 `{/cache}`"));
                 }
                 Ok(Stmt::Cache { name, ttl, body })
+            }
+            "nocache" => {
+                let (body, term) = self.nodes(&["/nocache"])?;
+                if term.is_none() {
+                    return Err(SyntaxError::new(line, "nocache 缺少 `{/nocache}`"));
+                }
+                Ok(Stmt::Nocache(body))
             }
             "strip" => {
                 let (body, term) = self.nodes(&["/strip"])?;

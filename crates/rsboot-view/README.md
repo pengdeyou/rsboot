@@ -47,7 +47,7 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 - `Engine::auto_escape(true)`：默认**开**，`|raw` 才原样输出
 - `Engine::timezone(8.0)`：`|date` / `$smarty.now_date` 的默认时区（默认 UTC）
 - `Engine::dependencies()` / `template_names()`：`{include}` 依赖图与已编译模板列表（运维排查用）
-- `Engine::stats()`：模板数、源字节、include 边数、函数/全局数、热重载与缓存是否启用、`.tplc` 命中/未命中、`{cache}` 片段数与命中/未命中、最近一次重载错误
+- `Engine::stats()`：渲染次数与累计微秒（`render_micros / render_calls` = 平均耗时）、模板数、源字节、include 边数、函数/全局数、热重载与缓存是否启用、`.tplc` 命中/未命中、`{cache}` 片段数与命中/未命中、最近一次重载错误
 - `Engine::error_page("500.tpl")` + `Engine::render_error(&err)`：渲染失败时输出 HTML 错误页（500，数据里有 `code`/`message`/`template`/`line`），没配或错误页自己写错就退回统一 JSON 错误体
 - `Engine::render(name, &data)` / `render_with(name, &data, &ctx)` /
   `render_into(name, &data, &mut buf)` / `render_response(name, &data)` /
@@ -68,6 +68,7 @@ fn detail(vm: Arc<Engine>, req: &Request) -> Result<Response, ApiError> {
 | `{break}` / `{continue}` | 跳出最内层循环 / 跳过本轮剩下的语句；编译期校验"必须在循环体里" |
 | `{strip}…{/strip}` | 去掉块内换行与行首行尾空白并接成一行；只对 HTML 结构用，正文会被压掉空格 |
 | `{cache name="x" ttl=60}…{/cache}` | 片段缓存：键是"模板名 + name 求值结果"，`ttl` 秒（0/省略 = 只随模板重载失效） |
+| `{nocache}…{/nocache}` | 在 `{cache}` 里标记"这段每次重算"；单独使用时是透明容器 |
 | `{section name=i loop=$arr start= step= max=}…{sectionelse}` | 下标循环；`$i` 绑成下标（`{$arr[$i]}`），另有 `$smarty.section.i.index`/`iteration`/`first`/`last`/`total` |
 | `{capture name="x"}…{/capture}` / `append=true` | 把渲染片段存进变量（回显要 `\|raw`） |
 | `{assign var="x" value=$y}` | 写当前作用域 |
@@ -176,7 +177,7 @@ let view = Engine::new()
 ## 测试
 
 ```sh
-cargo test -p rsboot-view     # 103 个单测：语法、继承、引用与成环、转义、修饰符、行号、
+cargo test -p rsboot-view     # 107 个单测：语法、继承、引用与成环、转义、修饰符、行号、
                              # $smarty、query 解码、.tplc 缓存、热重载、HTTP 接线
 ```
 

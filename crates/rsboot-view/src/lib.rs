@@ -29,7 +29,8 @@
 //! 修饰符里 `|escape` 有四种模式：`html`（默认）、`url`（百分号编码）、
 //! `js`（`\uXXXX`，可直接塞进 `<script>` 字符串）、`attr`（连 `=` 和反引号一起实体化）。
 //!
-//! 片段缓存是 `{cache name="x" ttl=60}…{/cache}`：键 = 模板名 + name 求值结果，
+//! 片段缓存是 `{cache name="x" ttl=60}…{/cache}`，里面对 `{nocache}` 包住的段
+//! 每次重算（缓存段按 `key#0`、`key#1` 各自存，动态段直接执行）；键 = 模板名 + name 求值结果，
 //! 所以要让缓存跟着数据走就把数据拼进 name（`name="row-{$id}"`）；模板重建
 //! （`add` / `reload` / 热重载）会清空整张表，宁可多渲染一次也不给旧 HTML。
 //!
@@ -107,7 +108,7 @@ pub use store::now_secs;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -195,6 +196,9 @@ pub struct Engine {
     frags: Mutex<HashMap<String, Frag>>,
     frag_hits: AtomicUsize,
     frag_misses: AtomicUsize,
+    /// 渲染次数与累计耗时（纳秒），给 `/metrics` 用
+    render_calls: AtomicUsize,
+    render_nanos: AtomicU64,
 }
 
 impl std::fmt::Debug for Engine {
@@ -236,6 +240,8 @@ impl Engine {
             frags: Mutex::new(HashMap::new()),
             frag_hits: AtomicUsize::new(0),
             frag_misses: AtomicUsize::new(0),
+            render_calls: AtomicUsize::new(0),
+            render_nanos: AtomicU64::new(0),
         }
     }
 
@@ -362,6 +368,12 @@ impl Engine {
         // 靠"重建即清空"保证不会渲染出旧模板的输出。
         self.clear_frags();
         Ok(())
+    }
+
+    pub(crate) fn record_render(&self, cost: Duration) {
+        self.render_calls.fetch_add(1, Ordering::Relaxed);
+        self.render_nanos
+            .fetch_add(cost.as_nanos().min(u64::MAX as u128) as u64, Ordering::Relaxed);
     }
 
     pub(crate) fn clear_frags(&self) {
@@ -614,6 +626,8 @@ impl Engine {
             cache: self.cache.is_some(),
             cache_hits: st.cache_hits,
             cache_misses: st.cache_misses,
+            render_calls: self.render_calls.load(Ordering::Relaxed),
+            render_micros: self.render_nanos.load(Ordering::Relaxed) / 1_000,
             fragments: self.frags.lock().map(|m| m.len()).unwrap_or(0),
             frag_hits: self.frag_hits.load(Ordering::Relaxed),
             frag_misses: self.frag_misses.load(Ordering::Relaxed),
@@ -787,6 +801,9 @@ pub struct Stats {
     /// `.tplc` 缓存命中/未命中（没开缓存时都是 0）
     pub cache_hits: usize,
     pub cache_misses: usize,
+    /// 渲染次数与累计微秒（`render_micros / render_calls` = 平均耗时）
+    pub render_calls: usize,
+    pub render_micros: u64,
     /// `{cache}` 片段数 / 命中 / 未命中
     pub fragments: usize,
     pub frag_hits: usize,
@@ -831,8 +848,11 @@ impl Template<'_> {
         out: &mut String,
     ) -> Result<(), Error> {
         let nodes = self.store.nodes(self.name.as_str()).unwrap_or(&[]);
+        let t0 = Instant::now();
         let mut rt = render::Rt::new(self.engine, &self.store, &self.name, data, ctx);
-        rt.run_into(nodes, out)
+        let r = rt.run_into(nodes, out);
+        self.engine.record_render(t0.elapsed());
+        r
     }
 }
 
@@ -2222,6 +2242,58 @@ mod tests {
             .unwrap(),
             "row-3.tpl|x-y|n/z|row-$i.tpl|中文3文"
         );
+    }
+
+    #[test]
+    fn nocache_inside_cache_is_recomputed_every_time() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let a = Arc::new(AtomicUsize::new(0));
+        let b = Arc::new(AtomicUsize::new(0));
+        let (a1, b1) = (a.clone(), b.clone());
+        let e = engine()
+            .func("SA", move |_| Ok(json!(a1.fetch_add(1, Ordering::Relaxed))))
+            .func("SB", move |_| Ok(json!(b1.fetch_add(1, Ordering::Relaxed))))
+            .add(
+                "p",
+                "{cache name=\"c\"}[{SA}]{nocache}[{SB}]{/nocache}!{/cache}",
+            )
+            .unwrap();
+        assert_eq!(e.render("p", &json!({})).unwrap(), "[0][0]!");
+        assert_eq!(e.render("p", &json!({})).unwrap(), "[0][1]!");
+        assert_eq!(e.render("p", &json!({})).unwrap(), "[0][2]!");
+        assert_eq!(a.load(Ordering::Relaxed), 1, "缓存段只算一次");
+        assert_eq!(b.load(Ordering::Relaxed), 3, "nocache 段每次都算");
+    }
+
+    #[test]
+    fn nocache_outside_cache_is_transparent() {
+        let e = engine()
+            .add("a", "x{nocache}y{/nocache}z")
+            .unwrap();
+        assert_eq!(e.render("a", &json!({})).unwrap(), "xyz");
+        assert!(engine().add("b", "{nocache}oops").is_err());
+    }
+
+    #[test]
+    fn numeric_index_reads_object_keys() {
+        let e = engine()
+            .add("a", "{$o[2]}|{$o[\"2\"]}|{$a[1]}|{$a[\"1\"]}")
+            .unwrap();
+        assert_eq!(
+            e.render("a", &json!({"o": {"2": "z"}, "a": ["x", "y"]})).unwrap(),
+            "z|z|y|y"
+        );
+    }
+
+    #[test]
+    fn stats_count_render_cost() {
+        let e = engine().add("a", "{foreach $xs as $x}{$x}{/foreach}").unwrap();
+        let before = e.stats();
+        assert_eq!(before.render_calls, 0);
+        e.render("a", &json!({"xs": [1, 2, 3]})).unwrap();
+        let after = e.stats();
+        assert_eq!(after.render_calls, 1);
+        assert!(after.render_micros < 10_000, "单次渲染不该到 10 ms");
     }
 
     #[test]

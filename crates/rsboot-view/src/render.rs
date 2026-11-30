@@ -477,15 +477,49 @@ impl<'a> Rt<'a> {
                         }
                         None => 0,
                     };
-                    if let Some(hit) = self.engine.frag_get(&key) {
-                        out.push_str(&hit);
-                    } else {
+                    // `{nocache}` 把块切成"可缓存段 / 必算段"交替的序列：
+                    // 可缓存段各占一个子键（key#0、key#1…），必算段每次直接执行。
+                    let mut segs: Vec<(bool, &[Stmt])> = Vec::new();
+                    let mut start = 0usize;
+                    for (i, st) in body.iter().enumerate() {
+                        if let Stmt::Nocache(inner) = st {
+                            if i > start {
+                                segs.push((false, &body[start..i]));
+                            }
+                            segs.push((true, inner.as_slice()));
+                            start = i + 1;
+                        }
+                    }
+                    if start < body.len() {
+                        segs.push((false, &body[start..]));
+                    }
+                    let mut static_idx = 0usize;
+                    for (dynamic, part) in segs {
+                        if dynamic {
+                            if let f @ (Flow::Break | Flow::Continue) = self.exec_flow(part, out)? {
+                                return Ok(f);
+                            }
+                            continue;
+                        }
+                        let sk = format!("{key}#{static_idx}");
+                        static_idx += 1;
+                        if let Some(hit) = self.engine.frag_get(&sk) {
+                            out.push_str(&hit);
+                            continue;
+                        }
                         let mut buf = String::new();
-                        if let f @ (Flow::Break | Flow::Continue) = self.exec_flow(body, &mut buf)? {
+                        if let f @ (Flow::Break | Flow::Continue) = self.exec_flow(part, &mut buf)?
+                        {
                             return Ok(f);
                         }
-                        self.engine.frag_put(key, buf.clone(), ttl_secs);
+                        self.engine.frag_put(sk, buf.clone(), ttl_secs);
                         out.push_str(&buf);
+                    }
+                }
+                Stmt::Nocache(body) => {
+                    // 不在 `{cache}` 里：透明容器
+                    if let f @ (Flow::Break | Flow::Continue) = self.exec_flow(body, out)? {
+                        return Ok(f);
                     }
                 }
                 Stmt::Strip(body) => {
@@ -709,22 +743,28 @@ impl<'a> Rt<'a> {
             cur = match (acc, &cur) {
                 (Access::Key(k), Value::Object(m)) => m.get(k).cloned().unwrap_or(Value::Null),
                 (Access::Index(i), v) => {
-                    let idx = match self.eval(i)? {
-                        Value::Number(n) => n.as_u64().unwrap_or(u64::MAX) as usize,
-                        Value::String(s) => {
-                            // `$obj[$key]` 也支持
-                            if let Value::Object(m) = v {
-                                return Ok(m.get(&s).cloned().unwrap_or(Value::Null));
-                            }
-                            match s.parse::<usize>() {
-                                Ok(n) => n,
-                                Err(_) => usize::MAX,
-                            }
+                    let key = self.eval(i)?;
+                    match (key, v) {
+                        // 对象：键统一按字符串查，`$o[2]` 等价 `$o["2"]`——
+                        // JSON 里对象的键本来就是字符串，数字下标不该静默取空。
+                        (k, Value::Object(m)) => {
+                            let ks = match k {
+                                Value::String(s) => s,
+                                Value::Number(n) => n.to_string(),
+                                Value::Bool(b) => b.to_string(),
+                                _ => return Ok(Value::Null),
+                            };
+                            m.get(&ks).cloned().unwrap_or(Value::Null)
                         }
-                        _ => usize::MAX,
-                    };
-                    match v {
-                        Value::Array(a) => a.get(idx).cloned().unwrap_or(Value::Null),
+                        (Value::Number(n), Value::Array(a)) => {
+                            let idx = n.as_u64().unwrap_or(u64::MAX) as usize;
+                            a.get(idx).cloned().unwrap_or(Value::Null)
+                        }
+                        (Value::String(s), Value::Array(a)) => s
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(|idx| a.get(idx).cloned())
+                            .unwrap_or(Value::Null),
                         _ => Value::Null,
                     }
                 }

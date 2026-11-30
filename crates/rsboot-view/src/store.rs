@@ -355,6 +355,7 @@ fn refs_of(nodes: &[Stmt], line: &mut usize, out: &mut Vec<(String, usize)>) {
             Stmt::Capture { body, .. }
             | Stmt::Block { body, .. }
             | Stmt::Cache { body, .. }
+            | Stmt::Nocache(body)
             | Stmt::Strip(body) => refs_of(body, line, out),
             _ => {}
         }
