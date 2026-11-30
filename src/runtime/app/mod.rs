@@ -3,10 +3,16 @@
 //! 这里只放"结构与薄访问器"；配置合并、连库、生命周期、迁移各自一个文件。
 //! 一个 386 行的 `app.rs` 混着五件事，是混乱的开始。
 
+#[path = "Builder.rs"]
+
 mod builder;
+#[path = "Databases.rs"]
 mod databases;
+#[path = "Serve.rs"]
 mod serve;
+#[path = "Lifecycle.rs"]
 mod lifecycle;
+#[path = "Migrate.rs"]
 mod migrate;
 
 pub use builder::Builder;

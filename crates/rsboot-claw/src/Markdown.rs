@@ -528,6 +528,6 @@ mod tests {
         // 这是零依赖扫描器最容易翻车的地方：不闭合的标签必须能走到结尾
         let md = to_markdown("<div><p>一<ul><li>二<pre>三");
         assert!(md.contains('一'), "{md}");
-        assert!(to_markdown("<p><a href=x").len() >= 0);
+        let _ = to_markdown("<p><a href=x");
     }
 }

@@ -40,9 +40,14 @@ pub trait Middleware: Send + Sync {
     }
 }
 
+#[path = "Cors.rs"]
+
 pub mod cors;
+#[path = "RateLimit.rs"]
 pub mod limit;
+#[path = "RequestLog.rs"]
 pub mod log;
+#[path = "SecurityHeaders.rs"]
 pub mod security;
 
 pub use cors::Cors;

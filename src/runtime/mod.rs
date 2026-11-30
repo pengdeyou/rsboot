@@ -5,7 +5,9 @@
 //! 可以在没有 App 的情况下单独测试。
 
 pub mod app;
+#[path = "Context.rs"]
 pub mod context;
+#[path = "Module.rs"]
 pub mod module;
 
 pub use app::{App, Builder};

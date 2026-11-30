@@ -391,6 +391,19 @@ embedding it in `<script>` or a `data-*` attribute cannot close the tag early. `
 is capped at 32 levels, so a cyclic include is a clear error instead of a blown worker
 stack.
 
+## Source file naming
+
+源码文件名 = 该文件的**主类型名**（PascalCase），模块标识符仍是 snake_case，
+用 `#[path]` 挂载，所以 `use rsboot::web::request::Request` 这类路径不受影响：
+
+```rust
+#[path = "Request.rs"]
+pub mod request;
+```
+
+纯函数模块（没有类型）用领域名 PascalCase（`Path.rs`、`Redact.rs`）。
+一个文件里若还有次要类型，后续按同一规则继续拆，直到一类一文件。
+
 ## Design highlights
 
 1. **No third-party runtime.** HTTP/1.1 parsing, keep-alive connection handling, `writev` batching, the poll loop and the M:N scheduler are all in-tree. The dependency list is serde-level, not tokio-level. Fewer moving parts, no version-lock to an async runtime's internals.

@@ -25,7 +25,10 @@
 //! 非 `Range` 请求会整块读进内存（前端资源都在这个量级）。要发几百 MB 的
 //! 视频就让客户端带 `Range`（`<video>` 会自动带），那条路径只读区间。
 
+#[path = "Date.rs"]
+
 mod date;
+#[path = "Mime.rs"]
 mod mime;
 
 use std::io::{Read, Seek, SeekFrom};

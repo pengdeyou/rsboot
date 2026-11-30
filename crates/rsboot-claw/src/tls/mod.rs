@@ -17,17 +17,32 @@
 //! 分层：`sha256` / `chacha` / `aes` / `x25519` / `p256` / `rsa` 是原语，
 //! `x509` 是证书解析与链校验，`handshake` 是记录层与握手状态机。
 
+#[path = "Consts.rs"]
+
 pub(crate) mod consts;
+#[path = "Aes.rs"]
 pub mod aes;
+#[path = "Mont.rs"]
 pub mod bignum;
+#[path = "Chacha.rs"]
 pub mod chacha;
+#[path = "ChainError.rs"]
 pub mod chain;
+#[path = "TlsError.rs"]
 pub mod handshake;
+#[path = "DerError.rs"]
 pub mod der;
+#[path = "Curve.rs"]
 pub mod ec;
+#[path = "Rsa.rs"]
 pub mod rsa;
+#[path = "Sha256.rs"]
 pub mod sha256;
+#[path = "Sha512.rs"]
 pub mod sha512;
+#[path = "Error12.rs"]
 pub mod tls12;
+#[path = "Fe.rs"]
 pub mod x25519;
+#[path = "X509Error.rs"]
 pub mod x509;

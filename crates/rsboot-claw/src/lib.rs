@@ -34,17 +34,29 @@
 //! println!("{:?}", stats);
 //! ```
 
+#[path = "Cookie.rs"]
+
 pub mod cookies;
+#[path = "UrlFilter.rs"]
 pub mod filter;
+#[path = "Frontier.rs"]
 pub mod frontier;
+#[path = "Link.rs"]
 pub mod html;
+#[path = "Markdown.rs"]
 pub mod md;
+#[path = "HttpError.rs"]
 pub mod http;
+#[path = "Middleware.rs"]
 pub mod middleware;
+#[path = "Pipeline.rs"]
 pub mod pipeline;
+#[path = "Robots.rs"]
 pub mod robots;
+#[path = "Sitemap.rs"]
 pub mod sitemap;
 pub mod tls;
+#[path = "Url.rs"]
 pub mod url;
 
 use std::collections::{HashMap, HashSet};

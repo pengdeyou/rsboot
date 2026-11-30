@@ -12,10 +12,16 @@ use std::path::Path;
 
 use crate::error::{Error, Result};
 
+#[path = "Environment.rs"]
+
 pub mod environment;
+#[path = "Layered.rs"]
 pub mod layered;
+#[path = "Parse.rs"]
 pub mod parse;
+#[path = "Watcher.rs"]
 pub mod watcher;
+#[path = "Yaml.rs"]
 pub mod yaml;
 
 pub use environment::Environment;

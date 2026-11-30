@@ -16,8 +16,12 @@
 //! `std::thread::sleep` / `std::fs::read` 仍会焊死 worker——文档必须写明
 //! "等待请用 `rsboot::sleep` 或框架提供的 I/O 原语"。
 
+#[path = "Co.rs"]
+
 pub mod co;
+#[path = "CoReader.rs"]
 pub mod net;
+#[path = "Runtime.rs"]
 pub mod sched;
 
 use std::time::Duration;

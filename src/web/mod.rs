@@ -3,20 +3,33 @@
 //! 这一层**不许** use `runtime::App`，路由与 handler 只认 `&Context`。
 //! 这样路由表可以在没有 App 的情况下单独测试（`TestClient` 就是这么来的）。
 
+#[path = "Code.rs"]
+
 pub mod code;
+#[path = "Envelope.rs"]
 pub mod envelope;
+#[path = "IntoApiError.rs"]
 pub mod exception;
+#[path = "ApiError.rs"]
 pub mod error;
+#[path = "FromRequest.rs"]
 pub mod extract;
 pub mod http;
+#[path = "Json.rs"]
 pub mod json;
 pub mod openapi;
 pub mod middleware;
+#[path = "PathTemplate.rs"]
 pub mod path;
+#[path = "Request.rs"]
 pub mod request;
+#[path = "Res.rs"]
 pub mod res;
+#[path = "Response.rs"]
 pub mod response;
+#[path = "Router.rs"]
 pub mod route;
+#[path = "Observer.rs"]
 pub mod stats;
 
 pub use envelope::{Api, Envelope};
