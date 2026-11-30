@@ -402,7 +402,10 @@ pub mod request;
 ```
 
 纯函数模块（没有类型）用领域名 PascalCase（`Path.rs`、`Redact.rs`）。
-一个文件里若还有次要类型，后续按同一规则继续拆，直到一类一文件。
+
+**一类一文件**：一个 public 类型一个文件，同目录并列（不建子目录），父模块统一
+`#[path]` 挂载并 `pub use` 回原路径。所以 `web::request::FromRequest` 与
+`web::request::Path` 仍然在同一个模块路径下，模块名保持 snake_case。
 
 ## Design highlights
 

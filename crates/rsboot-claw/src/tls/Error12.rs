@@ -14,37 +14,66 @@
 //! 记录层的 nonce/AAD 布局不同（1.2 的 GCM 要显式 nonce，AAD 带 seq）。
 //! 剩下都是"消息顺序不同"，照 RFC 抄即可。
 
+#[path = "Suite12.rs"]
+pub mod suite12;
+pub use suite12::Suite12;
+#[path = "Key12.rs"]
+pub mod key12;
+pub use key12::Key12;
+#[path = "HandshakeResult.rs"]
+pub mod handshake_result;
+pub use handshake_result::HandshakeResult;
+
 use std::io::{Read, Write};
+
 use std::net::TcpStream;
 
 use super::chain;
+
 use super::der::{DerError, Reader};
+
 use super::ec;
+
 use super::rsa;
+
 use super::sha256::{hmac_sha256, sha256};
+
 use super::x25519;
+
 use super::x509::{self, Cert};
 
 // 套件编号
 pub const ECDHE_ECDSA_AES128_GCM_SHA256: u16 = 0xc02b;
+
 pub const ECDHE_RSA_AES128_GCM_SHA256: u16 = 0xc02f;
+
 pub const ECDHE_RSA_CHACHA20_POLY1305_SHA256: u16 = 0xcca8;
+
 pub const ECDHE_ECDSA_CHACHA20_POLY1305_SHA256: u16 = 0xcca9;
 
 // 我们愿意谈的命名曲线
 pub const GROUP_X25519: u16 = 0x001d;
+
 pub const GROUP_SECP256R1: u16 = 0x0017;
 
 const CT_CHANGE_CIPHER_SPEC: u8 = 20;
+
 const CT_ALERT: u8 = 21;
+
 const CT_HANDSHAKE: u8 = 22;
+
 const CT_APPLICATION_DATA: u8 = 23;
 
 const HS_CERTIFICATE: u8 = 11;
+
 const HS_SERVER_KEY_EXCHANGE: u8 = 12;
+
 const HS_CERTIFICATE_REQUEST: u8 = 13;
+
 const HS_SERVER_HELLO_DONE: u8 = 14;
+
 const HS_CLIENT_KEY_EXCHANGE: u8 = 16;
+
 const HS_FINISHED: u8 = 20;
 
 #[derive(Debug)]
@@ -79,109 +108,6 @@ impl From<DerError> for Error12 {
 }
 
 pub type Result12<T> = core::result::Result<T, Error12>;
-
-/// 1.2 的 AEAD 套件（哈希固定 SHA-256）。
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Suite12 {
-    Aes128Gcm,
-    Chacha20,
-}
-
-impl Suite12 {
-    pub fn from_id(id: u16) -> Option<Suite12> {
-        match id {
-            ECDHE_ECDSA_AES128_GCM_SHA256 | ECDHE_RSA_AES128_GCM_SHA256 => Some(Suite12::Aes128Gcm),
-            ECDHE_RSA_CHACHA20_POLY1305_SHA256 | ECDHE_ECDSA_CHACHA20_POLY1305_SHA256 => {
-                Some(Suite12::Chacha20)
-            }
-            _ => None,
-        }
-    }
-
-    pub fn key_len(self) -> usize {
-        match self {
-            Suite12::Aes128Gcm => 16,
-            Suite12::Chacha20 => 32,
-        }
-    }
-
-    /// key block 里的 write_IV 长度：GCM 是 4 字节隐式部分（显式部分写在记录里），
-    /// ChaCha20-Poly1305 是完整 12 字节（RFC 7905 不加显式 nonce）。
-    pub fn iv_len(self) -> usize {
-        match self {
-            Suite12::Aes128Gcm => 4,
-            Suite12::Chacha20 => 12,
-        }
-    }
-}
-
-/// 1.2 的记录密钥。
-pub struct Key12 {
-    suite: Suite12,
-    key: Vec<u8>,
-    iv: Vec<u8>,
-}
-
-impl Key12 {
-    fn new(suite: Suite12, key: Vec<u8>, iv: Vec<u8>) -> Key12 {
-        Key12 { suite, key, iv }
-    }
-
-    /// 解一条记录。`body` 是记录里的密文（GCM 还带 8 字节显式 nonce 前缀）。
-    pub fn open(&self, seq: u64, ct: u8, body: &[u8]) -> Option<Vec<u8>> {
-        match self.suite {
-            Suite12::Aes128Gcm => {
-                if body.len() < 8 + 16 {
-                    return None;
-                }
-                let pt_len = body.len() - 8 - 16;
-                let aad = aad12(seq, ct, pt_len);
-                let explicit = &body[..8];
-                let mut nonce = [0u8; 12];
-                nonce[..4].copy_from_slice(&self.iv[..4]);
-                nonce[4..].copy_from_slice(explicit);
-                let k: [u8; 16] = self.key.as_slice().try_into().ok()?;
-                super::aes::open(&k, &nonce, &aad, &body[8..])
-            }
-            Suite12::Chacha20 => {
-                if body.len() < 16 {
-                    return None;
-                }
-                let aad = aad12(seq, ct, body.len() - 16);
-                let nonce: [u8; 12] = self.iv.as_slice().try_into().ok()?;
-                let k: [u8; 32] = self.key.as_slice().try_into().ok()?;
-                super::chacha::open(&k, &nonce, &aad, body)
-            }
-        }
-    }
-
-    /// 封一条记录，返回记录体（GCM 前面带 8 字节显式 nonce）。
-    pub fn seal(&self, seq: u64, ct: u8, plain: &[u8]) -> Vec<u8> {
-        // extra：GCM 要把 8 字节显式 nonce 写进记录体，ChaCha 不写
-        let extra = match self.suite {
-            Suite12::Aes128Gcm => 8,
-            Suite12::Chacha20 => 0,
-        };
-        let aad = aad12(seq, ct, plain.len());
-        match self.suite {
-            Suite12::Aes128Gcm => {
-                let mut nonce = [0u8; 12];
-                nonce[..4].copy_from_slice(&self.iv[..4]);
-                nonce[4..].copy_from_slice(&seq.to_be_bytes());
-                let k: [u8; 16] = self.key.as_slice().try_into().expect("16 字节");
-                let mut out = Vec::with_capacity(extra + plain.len() + 16);
-                out.extend_from_slice(&seq.to_be_bytes());
-                out.extend_from_slice(&super::aes::seal(&k, &nonce, &aad, plain));
-                out
-            }
-            Suite12::Chacha20 => {
-                let nonce: [u8; 12] = self.iv.as_slice().try_into().expect("12 字节");
-                let k: [u8; 32] = self.key.as_slice().try_into().expect("32 字节");
-                super::chacha::seal(&k, &nonce, &aad, plain)
-            }
-        }
-    }
-}
 
 /// 1.2 的 AAD：`seq(8) ‖ type(1) ‖ version(2) ‖ length(2)`。
 ///
@@ -222,16 +148,6 @@ pub fn prf(secret: &[u8], label: &str, seed: &[u8], out_len: usize) -> Vec<u8> {
     s.extend_from_slice(label.as_bytes());
     s.extend_from_slice(seed);
     p_sha256(secret, &s, out_len)
-}
-
-// ---------------------------------------------------------------- 主流程
-
-pub struct HandshakeResult {
-    pub read: Key12,
-    pub write: Key12,
-    /// 服务端 Finished 之后的下一个 seq（应用数据从这里开始）
-    pub read_seq: u64,
-    pub write_seq: u64,
 }
 
 /// 接在 ServerHello 之后跑完 1.2 握手。

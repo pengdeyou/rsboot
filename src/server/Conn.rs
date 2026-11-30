@@ -17,46 +17,42 @@
 //! 客户端给了 `X-Request-Id` 就用它的（便于跨服务串联），没给就生成一个。
 //! 无论哪种，**都回写进响应头**——出问题时用户能把 id 直接给到运维。
 
+#[path = "Limits.rs"]
+pub mod limits;
+pub use limits::Limits;
+#[path = "ConnOutcome.rs"]
+pub mod conn_outcome;
+pub use conn_outcome::ConnOutcome;
+
 use std::io::{BufRead, BufReader, Read, Write};
+
 use std::net::TcpStream;
+
 use std::sync::atomic::{AtomicU64, Ordering};
+
 use std::sync::OnceLock;
+
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::runtime::context::Context;
+
 use crate::server::parse::ParsedRequest;
+
 use crate::server::parse::{self, BodyLen, ParseError, MAX_HEADER_BYTES, MAX_REQUEST_LINE};
+
 use crate::server::write;
+
 use super::{coio, profile};
+
 use crate::web::error::ApiError;
+
 use crate::web::http::headers::HeaderSpare;
+
 use crate::web::http::{Method, Status};
+
 use crate::web::request::Request;
+
 use crate::web::route::Router;
-
-/// 连接级限制。放在一个结构里传，避免 serve_conn 长出七个参数。
-#[derive(Debug, Clone, Copy)]
-pub struct Limits {
-    pub max_body: usize,
-    /// 读写超时。空闲连接超过它就断开。
-    ///
-    /// 5 秒而不是 30 秒：keep-alive 的价值在于一个页面连发十几个请求，
-    /// 那种场景是毫秒级的。留 30 秒只会让关闭变得更慢，并让大量僵尸连接
-    /// 占着 worker。客户端真要复用长连接，5 秒足够发下一批。
-    pub io_timeout: Duration,
-    /// 一条 keep-alive 连接最多处理多少个请求。
-    pub max_requests: usize,
-}
-
-impl Default for Limits {
-    fn default() -> Self {
-        Self {
-            max_body: 1024 * 1024,
-            io_timeout: Duration::from_secs(5),
-            max_requests: 100,
-        }
-    }
-}
 
 #[derive(Debug)]
 enum HeadError {
@@ -120,10 +116,13 @@ fn read_buf_bytes() -> usize {
             .unwrap_or(READ_BUF_BYTES)
     })
 }
+
 /// 头原文缓冲的起点（一次请求头约 200–600 字节）。
 const HEAD_BUF_BYTES: usize = 512;
+
 /// `read_until` 的行缓冲起点。
 const LINE_BUF_BYTES: usize = 256;
+
 /// 响应头组装缓冲起点。
 const OUT_BUF_BYTES: usize = 256;
 
@@ -161,19 +160,6 @@ pub struct Conn {
     /// 请求头槽位的复用池。每请求一次 `Vec::with_capacity(13)` 是固定税，
     /// 而相邻请求的头部形状几乎一样，还回来就能省掉这次 malloc。
     hdr_spare: HeaderSpare,
-}
-
-/// 处理完一个请求之后的去向。
-#[derive(Debug, PartialEq, Eq)]
-pub enum ConnOutcome {
-    /// 还能继续接请求，把它放回队列让别人也有机会
-    KeepAlive,
-    /// 这条连接暂时没数据（空闲），协程可以退出，连接交回队列
-    ///
-    /// 与 `Closed` 的区别：连接还活着，`poll` 一有事件就该重新服务它。
-    Idle,
-    /// 该关了（对端要求 close、出错、或达到 `max_requests`）
-    Closed,
 }
 
 /// 调小收发缓冲（Linux 专用，opt-in）。
@@ -217,6 +203,7 @@ fn tune_bufs(stream: &std::net::TcpStream) {
 fn tune_bufs(_stream: &std::net::TcpStream) {}
 
 const CLOSED: std::result::Result<ConnOutcome, std::io::Error> = Ok(ConnOutcome::Closed);
+
 const KEEP: std::result::Result<ConnOutcome, std::io::Error> = Ok(ConnOutcome::KeepAlive);
 
 impl Conn {

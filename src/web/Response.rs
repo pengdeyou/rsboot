@@ -8,8 +8,20 @@
 //! 由 `into_response` 之外的写出口负责（`server` 层）。这里**不**偷偷清空 body，
 //! 否则调用方写了 body 却收不到，会很困惑。改由写出口按 RFC 丢弃并记 warn。
 
+#[path = "ChunkSink.rs"]
+pub mod chunk_sink;
+pub use chunk_sink::ChunkSink;
+#[path = "StreamBody.rs"]
+pub mod stream_body;
+pub use stream_body::StreamBody;
+#[path = "IntoResponse.rs"]
+pub mod into_response;
+pub use into_response::IntoResponse;
+
 use crate::web::error::ApiError;
+
 use crate::web::http::Headers;
+
 use crate::web::http::Status;
 
 #[derive(Debug, Clone)]
@@ -29,39 +41,6 @@ pub struct Response {
     ///
     /// 平时是 `None`：判空只是一次位测试，热路径几乎零成本。
     pub stream: Option<StreamBody>,
-}
-
-/// 分块输出的落点。要写一块就 `send` 一次，不要自己攒「反正最后一起发」——
-/// 攒起来就等于回到一次性 body，`content-length` 又没法给了。
-pub trait ChunkSink {
-    fn send(&mut self, chunk: &[u8]) -> std::io::Result<()>;
-}
-
-/// `Response::stream` 的 body 工厂。
-///
-/// 用 `Fn` 而不是 `FnOnce`：`Response` 是 `Clone`（中间件到处在克隆），
-/// `FnOnce` 会让它编不过。代价是内部状态得自己拿 `Mutex` 包起来——反正
-/// 一条流只写一次，那把锁永远不竞争。
-#[derive(Clone)]
-pub struct StreamBody(std::sync::Arc<dyn Fn(&mut dyn ChunkSink) -> std::io::Result<()> + Send + Sync>);
-
-impl std::fmt::Debug for StreamBody {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("StreamBody")
-    }
-}
-
-impl StreamBody {
-    pub fn new<F>(f: F) -> Self
-    where
-        F: Fn(&mut dyn ChunkSink) -> std::io::Result<()> + Send + Sync + 'static,
-    {
-        Self(std::sync::Arc::new(f))
-    }
-
-    pub fn send(&self, sink: &mut dyn ChunkSink) -> std::io::Result<()> {
-        (self.0)(sink)
-    }
 }
 
 impl Response {
@@ -180,14 +159,6 @@ impl Response {
     }
 }
 
-/// 让 handler 可以直接返回各种类型。
-///
-/// 用 trait 而不是"只接受 Response"：handler 里写 `Ok("done")`、`Ok(())`、
-/// `Ok(Status::NO_CONTENT)` 都应该能编译过，这是易用性最直接的体现。
-pub trait IntoResponse {
-    fn into_response(self) -> Response;
-}
-
 impl IntoResponse for Response {
     fn into_response(self) -> Response {
         self
@@ -197,18 +168,6 @@ impl IntoResponse for Response {
 impl IntoResponse for Status {
     fn into_response(self) -> Response {
         Response::new(self)
-    }
-}
-
-impl IntoResponse for () {
-    fn into_response(self) -> Response {
-        Response::new(Status::NO_CONTENT)
-    }
-}
-
-impl IntoResponse for &str {
-    fn into_response(self) -> Response {
-        Response::text(self)
     }
 }
 

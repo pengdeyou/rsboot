@@ -5,75 +5,22 @@
 //!
 //! 语法层换成 Smarty 的：`{$var}`、`{if}`、`{foreach}`、`|escape`。
 
+#[path = "SyntaxError.rs"]
+pub mod syntax_error;
+pub use syntax_error::SyntaxError;
+#[path = "Access.rs"]
+pub mod access;
+pub use access::Access;
+#[path = "BinOp.rs"]
+pub mod bin_op;
+pub use bin_op::BinOp;
+#[path = "Expr.rs"]
+pub mod expr;
+pub use expr::Expr;
+
 use serde::{Deserialize, Serialize};
+
 use serde_json::Value;
-
-/// 模板语法错误。`line` 从 1 起。
-#[derive(Debug, Clone)]
-pub struct SyntaxError {
-    pub line: usize,
-    pub msg: String,
-}
-
-impl std::fmt::Display for SyntaxError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}: {}", self.line, self.msg)
-    }
-}
-
-impl SyntaxError {
-    fn new(line: usize, msg: impl Into<String>) -> Self {
-        Self {
-            line,
-            msg: msg.into(),
-        }
-    }
-}
-
-/// 变量访问的一段：`$user.name` → `[Key("user"), Key("name")]`。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum Access {
-    Key(String),
-    Index(Box<Expr>),
-    /// `$it@index`：`foreach` 的循环属性（index/iteration/first/last/total/key）。
-    /// 不是在数据里取字段，而是渲染时临时插进迭代作用域的同名键。
-    Prop(String),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub enum BinOp {
-    Add,
-    Sub,
-    Mul,
-    Div,
-    Mod,
-    Eq,
-    Ne,
-    Gt,
-    Ge,
-    Lt,
-    Le,
-    And,
-    Or,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum Expr {
-    Lit(Value),
-    /// 双引号字符串里的变量插值：`"row-{$i}.tpl"` → `Concat([Lit("row-"), Var(i), Lit(".tpl")])`。
-    /// 单引号字符串永远不插值——这是 PHP/Smarty 的既有约定，也方便写"原样"文本。
-    Concat(Vec<Expr>),
-    Var(Vec<Access>),
-    Neg(Box<Expr>),
-    Not(Box<Expr>),
-    Bin(BinOp, Box<Expr>, Box<Expr>),
-    /// `$x|upper` / `$x|truncate:20`。修饰符可以链式出现。
-    Mod {
-        base: Box<Expr>,
-        name: String,
-        args: Vec<Expr>,
-    },
-}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Stmt {

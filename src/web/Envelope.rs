@@ -30,11 +30,18 @@
 //! 校验失败时 `data` 里带 `fields`，保留 FastAPI 那样的 `loc/msg/type`，
 //! 信息一点不丢——包装不该以丢失诊断能力为代价。
 
+#[path = "Api.rs"]
+pub mod api;
+pub use api::Api;
+
 use serde::Serialize;
 
 use crate::web::error::ApiError;
+
 use crate::web::http::Status;
+
 use crate::web::request::Request;
+
 use crate::web::response::{IntoResponse, Response};
 
 /// 开关。`http.envelope = true` 时开启。默认关。
@@ -55,31 +62,6 @@ impl Envelope {
     pub fn from_config(config: &crate::config::Config) -> Self {
         Self {
             on: config.get_bool("http.envelope").ok().flatten().unwrap_or(false),
-        }
-    }
-}
-
-/// 成功响应包装。`Api(data)` 在 handler 里返回即可。
-pub struct Api<T>(pub T);
-
-impl<T> Api<T> {
-    /// 带 trace_id 的完整包装。handler 里能拿到 `&Request` 时优先用它。
-    pub fn respond(self, req: &Request) -> Response
-    where
-        T: Serialize,
-    {
-        match serialize(200, "success", Some(&self.0), req.request_id()) {
-            Ok(bytes) => Response::json_owned(bytes, Status::OK),
-            Err(e) => ApiError::internal(format!("响应序列化失败：{e}")).into_response(),
-        }
-    }
-}
-
-impl<T: Serialize> IntoResponse for Api<T> {
-    fn into_response(self) -> Response {
-        match serialize(200, "success", Some(&self.0), None) {
-            Ok(bytes) => Response::json_owned(bytes, Status::OK),
-            Err(e) => ApiError::internal(format!("响应序列化失败：{e}")).into_response(),
         }
     }
 }

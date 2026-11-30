@@ -12,14 +12,22 @@
 //! 后者会让"在 A 库的回调里访问 B 库"直接 panic，而多数据源场景下这恰恰是常态
 //! （主库写完去读报表库）。现在只有**同一个库自己嵌套**才会报错，那本来就不该做。
 
+#[path = "DbHealth.rs"]
+pub mod db_health;
+pub use db_health::DbHealth;
+
 use std::any::{Any, TypeId};
+
 use std::cell::{Ref, RefCell};
+
 use std::collections::HashMap;
+
 use std::sync::{Arc, RwLock};
 
 use rsbatis::{Dialect, Engine, Session, Sql};
 
 use crate::config::{Config, Environment};
+
 use crate::error::{Error, Result};
 
 pub struct Context {
@@ -240,14 +248,6 @@ impl Context {
         }
         out
     }
-}
-
-#[derive(Debug, Clone)]
-pub struct DbHealth {
-    pub name: String,
-    pub ok: bool,
-    pub message: Option<String>,
-    pub elapsed: std::time::Duration,
 }
 
 impl std::fmt::Debug for Context {

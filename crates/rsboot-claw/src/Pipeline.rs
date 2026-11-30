@@ -8,123 +8,29 @@
 //! 这是零依赖能做到的最小可用落盘格式（CSV 会被正文里的逗号和换行毁掉，
 //! 自定义分隔符又没人认）。
 
+#[path = "Sink.rs"]
+pub mod sink;
+pub use sink::Sink;
+#[path = "JsonlSink.rs"]
+pub mod jsonl_sink;
+pub use jsonl_sink::JsonlSink;
+#[path = "CollectSink.rs"]
+pub mod collect_sink;
+pub use collect_sink::CollectSink;
+
 use std::fs::File;
+
 use std::io::Write;
+
 use std::path::Path;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
+
 use std::sync::Mutex;
 
 use crate::url::Url;
+
 use crate::Page;
-
-/// 抓取结果的接收端。实现必须是线程安全的——所有 worker 共用一份。
-pub trait Sink: Send + Sync {
-    fn on_page(&self, page: &Page);
-
-    /// 抓取失败。默认什么都不做：多数场景只需要成功的页。
-    fn on_error(&self, url: &Url, error: &str) {
-        let _ = (url, error);
-    }
-}
-
-/// 追加写 JSON Lines（一行一条，`\n` 结尾）。
-///
-/// 为什么不是"攒一批再写"：爬虫的瓶颈在网络，写盘那点开销不算什么；
-/// 而攒批意味着进程被杀时会丢最后一批——爬了几个小时的 seen 集合
-/// 和一页页结果，能少丢就少丢。
-pub struct JsonlSink {
-    file: Mutex<File>,
-    rows: AtomicUsize,
-    failed: AtomicUsize,
-}
-
-impl JsonlSink {
-    /// 新建（覆盖已有文件）。父目录不会自动创建——路径写错要立刻报错，
-    /// 而不是在别处偷偷建出一棵目录树。
-    pub fn create(path: impl AsRef<Path>) -> std::io::Result<Self> {
-        Self::from_file(File::create(path)?)
-    }
-
-    /// 追加到已有文件（续爬的场景）。
-    pub fn append(path: impl AsRef<Path>) -> std::io::Result<Self> {
-        Self::from_file(std::fs::OpenOptions::new().create(true).append(true).open(path)?)
-    }
-
-    fn from_file(f: File) -> std::io::Result<Self> {
-        Ok(Self {
-            file: Mutex::new(f),
-            rows: AtomicUsize::new(0),
-            failed: AtomicUsize::new(0),
-        })
-    }
-
-    /// 已写成功的行数。
-    pub fn rows(&self) -> usize {
-        self.rows.load(Ordering::Relaxed)
-    }
-
-    /// 写失败的行数（磁盘满之类）。不 panic：爬虫不该因为写日志失败就停。
-    pub fn failed(&self) -> usize {
-        self.failed.load(Ordering::Relaxed)
-    }
-
-    fn write_line(&self, line: &str) {
-        let mut f = self.file.lock().unwrap();
-        if f.write_all(line.as_bytes()).is_ok() && f.write_all(b"\n").is_ok() {
-            self.rows.fetch_add(1, Ordering::Relaxed);
-        } else {
-            self.failed.fetch_add(1, Ordering::Relaxed);
-        }
-    }
-}
-
-impl Sink for JsonlSink {
-    fn on_page(&self, page: &Page) {
-        self.write_line(&page.to_json());
-    }
-
-    fn on_error(&self, url: &Url, error: &str) {
-        self.write_line(&format!(
-            "{{\"url\":{},\"error\":{}}}",
-            crate::json_string(&url.to_string()),
-            crate::json_string(error)
-        ));
-    }
-}
-
-/// 收在内存里。测试和"跑完再一起处理"的用法。
-#[derive(Default)]
-pub struct CollectSink {
-    pages: Mutex<Vec<Page>>,
-    errors: Mutex<Vec<(String, String)>>,
-}
-
-impl CollectSink {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn pages(&self) -> Vec<Page> {
-        self.pages.lock().unwrap().clone()
-    }
-
-    pub fn errors(&self) -> Vec<(String, String)> {
-        self.errors.lock().unwrap().clone()
-    }
-}
-
-impl Sink for CollectSink {
-    fn on_page(&self, page: &Page) {
-        self.pages.lock().unwrap().push(page.clone());
-    }
-
-    fn on_error(&self, url: &Url, error: &str) {
-        self.errors
-            .lock()
-            .unwrap()
-            .push((url.to_string(), error.to_string()));
-    }
-}
 
 #[cfg(test)]
 mod tests {

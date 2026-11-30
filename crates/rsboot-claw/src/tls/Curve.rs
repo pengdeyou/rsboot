@@ -10,7 +10,12 @@
 //! 里的绝大部分。改成 `Mont::mul_into` 写栈上缓冲后，验签从 3.2 ms 降到
 //! 0.87 ms。
 
+#[path = "Params.rs"]
+pub mod params;
+pub use params::Params;
+
 use super::bignum::{self, Mont};
+
 use core::cmp::Ordering;
 
 /// 坐标/域元素的最大 limb 数（P-384 用 6，P-256 用 4）。
@@ -26,19 +31,6 @@ fn to_f(v: &[u64]) -> F {
     o
 }
 
-/// 曲线参数。`size` 是域元素/坐标的字节数（P-256 = 32，P-384 = 48）。
-pub struct Params {
-    pub p: &'static str,
-    pub n: &'static str,
-    pub b: &'static str,
-    pub gx: &'static str,
-    pub gy: &'static str,
-    /// p − 2（求逆用）
-    pub pm2: &'static str,
-    /// n − 2（求逆用）
-    pub nm2: &'static str,
-    pub size: usize,
-}
 pub const P256: Params = Params {
     p: "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
     n: "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
@@ -73,6 +65,7 @@ fn hex(s: &str) -> Vec<u8> {
     }
     out
 }
+
 /// 曲线上下文：域 p 与阶 n 两套 Montgomery 参数。
 pub struct Curve {
     fp: Mont,

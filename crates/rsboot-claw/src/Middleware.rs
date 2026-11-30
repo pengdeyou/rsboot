@@ -20,18 +20,24 @@
 //! 还要处理 `407` 认证，是另一套东西；零依赖下先不做，需要时自己实现一个
 //! `Middleware` 也做不到（它只能改头，改不了连接目标），得在 `Client` 外面套。
 
+#[path = "Action.rs"]
+pub mod action;
+pub use action::Action;
+#[path = "RetryPolicy.rs"]
+pub mod retry_policy;
+pub use retry_policy::RetryPolicy;
+#[path = "RotateUserAgent.rs"]
+pub mod rotate_user_agent;
+pub use rotate_user_agent::RotateUserAgent;
+#[path = "StaticHeaders.rs"]
+pub mod static_headers;
+pub use static_headers::StaticHeaders;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::http::Error;
-use crate::url::Url;
 
-/// 钩子返回值。见模块文档里的表。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
-    Continue,
-    Retry,
-    Skip,
-}
+use crate::url::Url;
 
 /// 一个中间件。三个方法都有默认实现（`Continue`），实现时只覆盖需要的那个。
 pub trait Middleware: Send + Sync {
@@ -51,119 +57,6 @@ pub trait Middleware: Send + Sync {
     /// 请求失败（连接错误、协议错误、body 超限……）。
     fn on_error(&self, url: &Url, error: &Error, attempt: usize) -> Action {
         let _ = (url, error, attempt);
-        Action::Continue
-    }
-}
-
-/// 按状态码 + 网络错误重试。
-///
-/// 默认重试 2 次。**只决定要不要重试**，退避节奏由
-/// [`Crawler::retry_backoff`](crate::Crawler) 统一控制——两处都配会打架。
-///
-/// 重试的状态码是 `408` / `429` / `5xx`——这三个是"对面让我等一下再试"的信号；
-/// `404` / `403` 重试多少次都是同一个答案。
-pub struct RetryPolicy {
-    retries: usize,
-}
-
-impl RetryPolicy {
-    pub fn new() -> Self {
-        Self { retries: 2 }
-    }
-
-    pub fn retries(mut self, n: usize) -> Self {
-        self.retries = n;
-        self
-    }
-
-    pub fn limit(&self) -> usize {
-        self.retries
-    }
-
-    fn worth_retrying(status: u16) -> bool {
-        status == 408 || status == 429 || status >= 500
-    }
-}
-
-impl Default for RetryPolicy {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Middleware for RetryPolicy {
-    fn after(&self, _url: &Url, status: u16, attempt: usize) -> Action {
-        if Self::worth_retrying(status) && attempt < self.retries {
-            Action::Retry
-        } else {
-            Action::Continue
-        }
-    }
-
-    fn on_error(&self, _url: &Url, _error: &Error, attempt: usize) -> Action {
-        if attempt < self.retries {
-            Action::Retry
-        } else {
-            Action::Continue
-        }
-    }
-}
-
-/// 每个请求换一个 UA。
-///
-/// 用 `AtomicUsize` 轮转而不是随机：并发下也要确定——"第 N 个请求用第
-/// N % k 个 UA"能在测试里断言出来，随机不行。
-pub struct RotateUserAgent {
-    agents: Vec<String>,
-    cursor: AtomicUsize,
-}
-
-impl RotateUserAgent {
-    pub fn new(agents: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        let agents: Vec<String> = agents.into_iter().map(Into::into).collect();
-        assert!(!agents.is_empty(), "RotateUserAgent 至少要一个 UA");
-        Self {
-            agents,
-            cursor: AtomicUsize::new(0),
-        }
-    }
-
-    /// 已经发出过多少个请求（用于断言轮转真的转起来了）。
-    pub fn issued(&self) -> usize {
-        self.cursor.load(Ordering::Relaxed)
-    }
-}
-
-impl Middleware for RotateUserAgent {
-    fn before(&self, _url: &Url, headers: &mut Vec<(String, String)>, _attempt: usize) -> Action {
-        let i = self.cursor.fetch_add(1, Ordering::Relaxed);
-        headers.push((
-            "user-agent".to_string(),
-            self.agents[i % self.agents.len()].clone(),
-        ));
-        Action::Continue
-    }
-}
-
-/// 给每个请求加固定的一组头（`Accept-Language`、`Cookie`、站点要求的 `Referer`）。
-pub struct StaticHeaders {
-    headers: Vec<(String, String)>,
-}
-
-impl StaticHeaders {
-    pub fn new(pairs: impl IntoIterator<Item = (impl Into<String>, impl Into<String>)>) -> Self {
-        Self {
-            headers: pairs
-                .into_iter()
-                .map(|(k, v)| (k.into(), v.into()))
-                .collect(),
-        }
-    }
-}
-
-impl Middleware for StaticHeaders {
-    fn before(&self, _url: &Url, headers: &mut Vec<(String, String)>, _attempt: usize) -> Action {
-        headers.extend(self.headers.iter().cloned());
         Action::Continue
     }
 }

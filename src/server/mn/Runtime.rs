@@ -17,50 +17,26 @@
 //! 别人的队列——请求挂死不返回（实测表现为偶发 10s 超时）。所以运行时必须由
 //! `Server` 持有、随实例走。
 
+#[path = "Shared.rs"]
+pub mod shared;
+pub use shared::Shared;
+#[path = "WaitKind.rs"]
+pub mod wait_kind;
+pub use wait_kind::WaitKind;
+
 use std::cmp::Ordering as CmpOrd;
+
 use std::collections::{BinaryHeap, VecDeque};
+
 use std::sync::atomic::{AtomicBool, Ordering};
+
 use std::sync::{Arc, Condvar, Mutex};
+
 use std::time::{Duration, Instant};
 
 use super::co::{destroy, Task, TaskPtr, TaskState};
+
 use crate::server::poll::Waker;
-
-/// 一个 worker 的跨线程入口：别人往这里投"该醒了"。
-pub struct Shared {
-    queue: Mutex<VecDeque<TaskPtr>>,
-    waker: Waker,
-}
-
-impl Shared {
-    pub fn new(waker: Waker) -> Arc<Self> {
-        Arc::new(Self {
-            queue: Mutex::new(VecDeque::new()),
-            waker,
-        })
-    }
-
-    /// 跨线程投递：必须叫醒可能正睡在 `epoll_wait` 里的 worker。
-    fn push(&self, t: TaskPtr) {
-        self.queue.lock().unwrap().push_back(t);
-        self.waker.notify();
-    }
-
-    /// 同线程投递：worker 此刻正在跑，队列自己在下一轮 `pump` 里就能取到，
-    /// **不需要**叫醒自己。`notify()` 是一次 `write(eventfd)` 系统调用——
-    /// 在这台 VM 上约 0.5 µs，而它本来发生在每请求的 spawn 路径上。
-    fn push_quiet(&self, t: TaskPtr) {
-        self.queue.lock().unwrap().push_back(t);
-    }
-
-    fn pop(&self) -> Option<TaskPtr> {
-        self.queue.lock().unwrap().pop_front()
-    }
-
-    fn len(&self) -> usize {
-        self.queue.lock().unwrap().len()
-    }
-}
 
 struct Entry {
     deadline: Instant,
@@ -72,13 +48,16 @@ impl PartialEq for Entry {
         self.deadline == o.deadline
     }
 }
+
 impl Eq for Entry {}
+
 // BinaryHeap 是最大堆，反过来比让最早到期的浮到顶
 impl Ord for Entry {
     fn cmp(&self, o: &Self) -> CmpOrd {
         o.deadline.cmp(&self.deadline)
     }
 }
+
 impl PartialOrd for Entry {
     fn partial_cmp(&self, o: &Self) -> Option<CmpOrd> {
         Some(self.cmp(o))
@@ -193,6 +172,7 @@ struct Local {
 
 thread_local! {
     static LOCAL: std::cell::RefCell<Option<Local>> = const { std::cell::RefCell::new(None) };
+
 }
 
 /// worker 线程启动时调用一次。之后 `spawn/sleep/yield_now` 才有意义。
@@ -259,13 +239,6 @@ pub fn pump(limit: usize) -> usize {
         done += 1;
     }
     done
-}
-
-/// 等待方向。
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum WaitKind {
-    Read,
-    Write,
 }
 
 /// 协程里调用：等 `fd` 可读就绪，期间让出 worker。

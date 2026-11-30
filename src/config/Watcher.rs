@@ -10,47 +10,26 @@
 //! 4. **mtime 轮询，不用 inotify**：零依赖、跨平台一致；配置变更频率极低，
 //!    1 秒延迟可接受，换来不用处理"文件被 rename/mv 时事件丢失"这一堆坑。
 
+#[path = "ReloadEvent.rs"]
+pub mod reload_event;
+pub use reload_event::ReloadEvent;
+#[path = "ReloadSpec.rs"]
+pub mod reload_spec;
+pub use reload_spec::ReloadSpec;
+
 use std::path::{Path, PathBuf};
+
 use std::sync::atomic::{AtomicBool, Ordering};
+
 use std::sync::{Arc, RwLock};
+
 use std::thread::JoinHandle;
+
 use std::time::{Duration, SystemTime};
 
 use crate::config::layered;
+
 use crate::config::Config;
-
-/// 热加载读到的变化。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReloadEvent {
-    /// 已生效的键
-    Applied(Vec<String>),
-    /// 变了但需要重启才生效的键
-    NeedsRestart(Vec<String>),
-    /// 文件读不了/解析失败，旧配置仍在服务
-    Failed(String),
-}
-
-pub struct ReloadSpec {
-    pub path: PathBuf,
-    /// 允许热生效的键模式。结尾 `*` 为前缀匹配。空 = 一个都不热更。
-    pub hot: Vec<String>,
-    pub interval: Duration,
-    /// 代码层的配置（重放分层时作为最高优先级输入）
-    pub base: Config,
-    pub env_prefix: Option<String>,
-}
-
-impl ReloadSpec {
-    pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self {
-            path: path.into(),
-            hot: Vec::new(),
-            interval: Duration::from_secs(1),
-            base: Config::new(),
-            env_prefix: None,
-        }
-    }
-}
 
 /// 持有它就相当于"热加载开着"，`Drop` 即停。
 pub struct Watcher {

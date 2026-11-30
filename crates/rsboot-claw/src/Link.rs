@@ -13,6 +13,10 @@
 //! 明确不做：实体除了最常见的几个，`&nbsp;` 之外一律原样保留；
 //! 不处理 `<script>` 里字符串中的 `</script>`（浏览器也有同样歧义）。
 
+#[path = "Document.rs"]
+pub mod document;
+pub use document::Document;
+
 /// 一条候选链接。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Link {
@@ -28,33 +32,6 @@ impl Link {
     pub fn is_nofollow(&self) -> bool {
         matches!(&self.rel, Some(rel)
             if rel.split_whitespace().any(|t| t == "nofollow" || t == "sponsored" || t == "ugc"))
-    }
-}
-
-/// 一趟扫描的结果。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Document {
-    pub title: String,
-    pub description: String,
-    /// `<link rel="canonical">`，站点用它声明"这一页的正式地址"
-    pub canonical: Option<String>,
-    /// `<base href>`——所有相对链接的真实基准
-    pub base: Option<String>,
-    pub links: Vec<Link>,
-    /// 可见文本（跳过 script / style / 注释），连续空白压成一个空格
-    pub text: String,
-    /// `(层级, 文本)`，`h1`–`h6`
-    pub headings: Vec<(u8, String)>,
-}
-
-impl Document {
-    /// 只取 `h1`–`h6` 拼成一行，做摘要/分类够用了。
-    pub fn headings_text(&self) -> String {
-        self.headings
-            .iter()
-            .map(|(_, t)| t.as_str())
-            .collect::<Vec<_>>()
-            .join(" ")
     }
 }
 

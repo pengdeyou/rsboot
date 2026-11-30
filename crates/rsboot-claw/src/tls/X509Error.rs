@@ -6,7 +6,18 @@
 //!
 //! 时间一律换成 UTC 秒数再比较——字符串比时间戳的坑（格式、时区）太多。
 
+#[path = "SigAlg.rs"]
+pub mod sig_alg;
+pub use sig_alg::SigAlg;
+#[path = "PubKey.rs"]
+pub mod pub_key;
+pub use pub_key::PubKey;
+#[path = "Cert.rs"]
+pub mod cert;
+pub use cert::Cert;
+
 use super::der::{self, Reader};
+
 use core::fmt;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -24,81 +35,6 @@ impl From<der::DerError> for X509Error {
     fn from(e: der::DerError) -> Self {
         // DER 的错误串本来就是 `&'static str`，原样带出来便于定位
         X509Error(e.0)
-    }
-}
-
-/// 证书签名算法。TLS 1.3 只认 SHA-256 起步的那几个。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SigAlg {
-    RsaPkcs1Sha256,
-    /// sha384WithRSAEncryption：不少 DV 中间证书用这一档
-    RsaPkcs1Sha384,
-    /// sha512WithRSAEncryption
-    RsaPkcs1Sha512,
-    RsaPssSha256,
-    EcdsaP256Sha256,
-    /// ecdsa-with-SHA384：真实站点的中间证书大量用它
-    EcdsaP384Sha384,
-    /// 其它（老证书常见的 sha1WithRSA 等）
-    Other(String),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PubKey {
-    Rsa { modulus: Vec<u8>, exponent: Vec<u8> },
-    /// P-256 的未压缩点（0x04 || X || Y）
-    EcP256 { point: Vec<u8> },
-    /// P-384 的未压缩点（0x04 || X || Y，97 字节）
-    EcP384 { point: Vec<u8> },
-    Other(String),
-}
-
-#[derive(Debug, Clone)]
-pub struct Cert {
-    /// 整张证书的 DER
-    pub der: Vec<u8>,
-    /// 待签名部分（TBSCertificate）的 DER，验签用
-    pub tbs: Vec<u8>,
-    /// 签发者名字的 DER（链匹配：与 issuer 的 subject 逐字节相等）
-    pub issuer: Vec<u8>,
-    pub subject: Vec<u8>,
-    pub serial: Vec<u8>,
-    pub sig_alg: SigAlg,
-    pub signature: Vec<u8>,
-    pub key: PubKey,
-    pub not_before: i64,
-    pub not_after: i64,
-    /// SAN 里的 dNSName（小写）
-    pub dns_names: Vec<String>,
-    /// SAN 里的 iPAddress（点分）
-    pub ip_addrs: Vec<String>,
-    pub is_ca: bool,
-    /// subject 里的 CN，仅在证书没有 SAN 时才用来兜底匹配
-    pub cn: Option<String>,
-}
-
-impl Cert {
-    pub fn valid_at(&self, unix_secs: i64) -> bool {
-        unix_secs >= self.not_before && unix_secs <= self.not_after
-    }
-
-    /// 目标主机是否被这张证书覆盖。
-    ///
-    /// 规则（RFC 6125）：有 SAN 就只看 SAN；没有才回退 CN（老证书）。
-    /// 通配符 `*.example.com` 只匹配**一级**标签，`example.com` 本身不算，
-    /// `a.b.example.com` 也不算——这是浏览器现在的行为。
-    pub fn matches_host(&self, host: &str) -> bool {
-        let host = host.trim_end_matches('.').to_ascii_lowercase();
-        if let Ok(ip) = host.parse::<std::net::Ipv4Addr>() {
-            return self.ip_addrs.iter().any(|a| *a == ip.to_string());
-        }
-        if !self.dns_names.is_empty() {
-            return self.dns_names.iter().any(|p| match_dns(p, &host));
-        }
-        match &self.cn {
-            Some(cn) => match_dns(&cn.to_ascii_lowercase(), &host),
-            None => false,
-        }
     }
 }
 

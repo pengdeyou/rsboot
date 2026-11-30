@@ -8,10 +8,18 @@
 //!
 //! 把客户端解析塞进服务端解析函数里，两边的安全假设会互相污染。所以单开一个文件。
 
+#[path = "WireRequest.rs"]
+pub mod wire_request;
+pub use wire_request::WireRequest;
+#[path = "WireResponse.rs"]
+pub mod wire_response;
+pub use wire_response::WireResponse;
+
 use std::io::{BufRead, Read};
 
 /// 响应头总量上限。8 KiB 是常见代理（nginx 默认 4~8k）的量级。
 const MAX_HEAD_BYTES: usize = 8 * 1024;
+
 /// 单行上限，防止一条超长头把 `read_line` 变成无界读。
 const MAX_LINE_BYTES: usize = 4 * 1024;
 
@@ -43,68 +51,6 @@ impl std::fmt::Display for WireError {
 impl From<std::io::Error> for WireError {
     fn from(e: std::io::Error) -> Self {
         WireError::Io(e)
-    }
-}
-
-pub struct WireRequest {
-    pub method: &'static str,
-    /// 源站路径（含查询串）。代理模式下这里会是绝对 URI，暂不支持。
-    pub target: String,
-    pub host: String,
-    pub headers: Vec<(String, String)>,
-    pub body: Vec<u8>,
-}
-
-impl WireRequest {
-    pub fn serialize(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(64 + self.body.len());
-        out.extend_from_slice(self.method.as_bytes());
-        out.push(b' ');
-        out.extend_from_slice(self.target.as_bytes());
-        out.extend_from_slice(b" HTTP/1.1\r\n");
-
-        // `host` 必须有：HTTP/1.1 强制要求，缺了很多网关直接 400
-        out.extend_from_slice(b"host: ");
-        out.extend_from_slice(self.host.as_bytes());
-        out.extend_from_slice(b"\r\n");
-
-        for (k, v) in &self.headers {
-            // 头里出现 CR/LF 就是请求走私的原料，直接跳过而不是写进去
-            if k.contains(['\r', '\n']) || v.contains(['\r', '\n']) {
-                continue;
-            }
-            out.extend_from_slice(k.as_bytes());
-            out.extend_from_slice(b": ");
-            out.extend_from_slice(v.as_bytes());
-            out.extend_from_slice(b"\r\n");
-        }
-
-        if !self.body.is_empty() {
-            out.extend_from_slice(b"content-length: ");
-            out.extend_from_slice(self.body.len().to_string().as_bytes());
-            out.extend_from_slice(b"\r\n");
-        }
-        out.extend_from_slice(b"connection: keep-alive\r\n\r\n");
-        out.extend_from_slice(&self.body);
-        out
-    }
-}
-
-#[derive(Debug)]
-pub struct WireResponse {
-    pub status: u16,
-    pub headers: Vec<(String, String)>,
-    pub body: Vec<u8>,
-}
-
-impl WireResponse {
-    /// 头名大小写不敏感（RFC 7230 §3.2）。
-    pub fn header(&self, name: &str) -> Option<&str> {
-        let want = name.to_ascii_lowercase();
-        self.headers
-            .iter()
-            .find(|(k, _)| k.to_ascii_lowercase() == want)
-            .map(|(_, v)| v.as_str())
     }
 }
 

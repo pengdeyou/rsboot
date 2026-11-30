@@ -12,52 +12,15 @@
 //! 会让 A 用户的身份串到 B 用户——这是框架最容易犯的严重 bug，这里从类型上
 //! 就不给那个入口（`Context::insert_state` 的文档里也写了同一句话）。
 
+#[path = "Extensions.rs"]
+pub mod extensions;
+pub use extensions::Extensions;
+
 use std::any::{Any, TypeId};
+
 use std::collections::HashMap;
 
 use crate::web::http::{Headers, Method};
-
-/// 请求级扩展存储。按类型取，同类型只能有一个值。
-#[derive(Default)]
-pub struct Extensions {
-    map: HashMap<TypeId, Box<dyn Any>>,
-}
-
-impl Extensions {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn insert<T: Any>(&mut self, value: T) -> Option<T> {
-        let old = self.map.insert(TypeId::of::<T>(), Box::new(value))?;
-        old.downcast::<T>().ok().map(|b| *b)
-    }
-
-    pub fn get<T: Any>(&self) -> Option<&T> {
-        self.map
-            .get(&TypeId::of::<T>())
-            .and_then(|b| b.downcast_ref::<T>())
-    }
-
-    pub fn contains<T: Any>(&self) -> bool {
-        self.map.contains_key(&TypeId::of::<T>())
-    }
-
-    pub fn remove<T: Any>(&mut self) -> Option<T> {
-        self.map
-            .remove(&TypeId::of::<T>())
-            .and_then(|b| b.downcast::<T>().ok())
-            .map(|b| *b)
-    }
-}
-
-impl std::fmt::Debug for Extensions {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Extensions")
-            .field("len", &self.map.len())
-            .finish()
-    }
-}
 
 #[derive(Debug)]
 pub struct Request<'a> {

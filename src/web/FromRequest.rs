@@ -9,9 +9,23 @@
 //! 因为失败的语义差别很大：缺字段是 422，缺令牌是 **401**（不是 422）。
 //! 混成一个错误类型，客户端就得猜。`ApiError` 里带 `status`，这一步不容妥协。
 
+#[path = "Path.rs"]
+pub mod path;
+pub use path::Path;
+#[path = "Query.rs"]
+pub mod query;
+pub use query::Query;
+#[path = "Bearer.rs"]
+pub mod bearer;
+pub use bearer::Bearer;
+#[path = "ApiKey.rs"]
+pub mod api_key;
+pub use api_key::ApiKey;
+
 use serde::de::DeserializeOwned;
 
 use crate::web::error::ApiError;
+
 use crate::web::request::Request;
 
 pub trait FromRequest: Sized {
@@ -20,48 +34,6 @@ pub trait FromRequest: Sized {
     // 收益远小于成本。这是有意识的取舍，不是疏漏。
     #[allow(clippy::result_large_err)]
     fn from_request(req: &mut Request) -> Result<Self, ApiError>;
-}
-
-/// 路径参数，例如 `/users/{id}` 对应 `Path<u64>`。
-///
-/// 先把字符串尽力转成数字/布尔再反序列化，这样 `Path<u64>` 能直接工作；
-/// 失败时退回全字符串再试一次，让自定义 `Deserialize` 也有机会。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Path<T>(pub T);
-
-impl<T: DeserializeOwned> FromRequest for Path<T> {
-    #[allow(clippy::result_large_err)]
-    fn from_request(req: &mut Request) -> Result<Self, ApiError> {
-        // 一个参数 → 直接反序列化成 T（`Path<u64>`）；
-        // 多个参数 → 序列（tuple），顺序即模板里的顺序。
-        // 用 map 会失败：`u64` 期望数字，`(A, B)` 期望序列，都不是 map。
-        let shape = |as_string: bool| -> serde_json::Value {
-            let conv = |v: &str| {
-                if as_string {
-                    serde_json::Value::String(v.to_string())
-                } else {
-                    coerce(v)
-                }
-            };
-            match req.params.len() {
-                1 => conv(&req.params[0].1),
-                _ => serde_json::Value::Array(req.params.iter().map(|(_, v)| conv(v)).collect()),
-            }
-        };
-
-        match serde_json::from_value(shape(false)) {
-            Ok(v) => Ok(Path(v)),
-            Err(first) => serde_json::from_value(shape(true)).map(Path).map_err(|_| {
-                let names = req
-                    .params
-                    .iter()
-                    .map(|(n, _)| n.as_str())
-                    .collect::<Vec<_>>()
-                    .join("、");
-                ApiError::validation("path_type", "path", &names, first.to_string())
-            }),
-        }
-    }
 }
 
 fn coerce(v: &str) -> serde_json::Value {
@@ -77,63 +49,6 @@ fn coerce(v: &str) -> serde_json::Value {
         "true" => serde_json::Value::Bool(true),
         "false" => serde_json::Value::Bool(false),
         _ => serde_json::Value::String(v.to_string()),
-    }
-}
-
-/// 查询串，例如 `?limit=10` 对应 `Query<Limit>`。
-///
-/// 空查询串交给 serde：字段全是 `Option` 的结构体可以成功，必填字段则会 422。
-/// 这正是我们要的行为（FastAPI 里必填 query 参数缺失也是 422）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Query<T>(pub T);
-
-impl<T: DeserializeOwned> FromRequest for Query<T> {
-    #[allow(clippy::result_large_err)]
-    fn from_request(req: &mut Request) -> Result<Self, ApiError> {
-        serde_urlencoded::from_str::<T>(&req.query)
-            .map(Query)
-            .map_err(|e| ApiError::validation("query_invalid", "query", "", e.to_string()))
-    }
-}
-
-/// `Authorization: Bearer <token>`。
-///
-/// 缺失或格式不对 → **401**，不是 422。客户端据此决定"去取令牌"而不是
-/// "改参数"，这个区分是可观测的行为差异。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Bearer(pub String);
-
-impl FromRequest for Bearer {
-    fn from_request(req: &mut Request) -> Result<Self, ApiError> {
-        let raw = req
-            .header("authorization")
-            .ok_or_else(|| ApiError::unauthorized("缺少 Authorization 头"))?;
-        let (scheme, token) = raw
-            .split_once(' ')
-            .ok_or_else(|| ApiError::unauthorized("Authorization 头格式应为 `Bearer <token>`"))?;
-        if !scheme.eq_ignore_ascii_case("bearer") {
-            return Err(ApiError::unauthorized(format!(
-                "只支持 Bearer 方案，收到 `{scheme}`"
-            )));
-        }
-        let token = token.trim();
-        if token.is_empty() {
-            return Err(ApiError::unauthorized("Bearer 令牌是空的"));
-        }
-        Ok(Bearer(token.to_string()))
-    }
-}
-
-/// API Key，从 `X-API-Key` 头取。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ApiKey(pub String);
-
-impl FromRequest for ApiKey {
-    fn from_request(req: &mut Request) -> Result<Self, ApiError> {
-        req.header("x-api-key")
-            .map(|v| ApiKey(v.trim().to_string()))
-            .filter(|k| !k.0.is_empty())
-            .ok_or_else(|| ApiError::unauthorized("缺少 `X-API-Key` 头"))
     }
 }
 

@@ -383,6 +383,20 @@ let r = Router::new().get("/orders", {
 会把 `< > & '` 转成 `\uXXXX`，这样塞进 `<script>` 或 `data-*` 都不会提前
 闭合标签。`include` 有 32 层上限，环形 include 报明确的错，而不是把 worker 栈打爆。
 
+## 源码文件命名
+
+文件名 = 该文件的主类型名（PascalCase），模块名保持 snake_case，用 `#[path]` 挂载：
+
+```rust
+#[path = "Request.rs"]
+pub mod request;
+```
+
+这样 `use rsboot::web::request::Request` 这类路径不用动；纯函数模块用领域名 PascalCase。
+
+一类一文件：每个 public 类型单独一个文件，同目录并列，父模块用 `#[path]` 挂载并
+`pub use` 回原路径，模块名保持 snake_case。
+
 ## 设计亮点
 
 1. **零第三方运行时。** HTTP/1.1 解析、keep-alive 连接管理、`writev` 批量写、poll 循环、M:N 调度器全部在仓库内。依赖层级是 serde 级，不是 tokio 级。少一层活动部件，也不用把版本绑在某个异步运行时的内部实现上。

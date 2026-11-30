@@ -9,6 +9,10 @@
 //! 2. 方法是幂等的吗？GET/HEAD/PUT/DELETE/OPTIONS/TRACE → 可以重试。
 //! 3. 失败值不值得重试？5xx 与传输层错误值得，4xx 不值得（重试 400 只会再来一个 400）。
 
+#[path = "RetryReason.rs"]
+pub mod retry_reason;
+pub use retry_reason::RetryReason;
+
 use std::time::Duration;
 
 #[derive(Debug)]
@@ -43,19 +47,6 @@ impl RetryPolicy {
             "GET" | "HEAD" | "OPTIONS" | "TRACE" | "PUT" | "DELETE"
         )
     }
-}
-
-/// 为什么要重试。决定"能不能重试"和"要不要算进熔断"。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RetryReason {
-    /// 连不上：请求肯定没送达
-    NotSent,
-    /// 送达了但没回来（超时 / 断连）：不确定下游有没有执行
-    Ambiguous,
-    /// 下游明确返回 5xx
-    ServerError,
-    /// 不该重试（4xx、熔断中、非幂等）
-    No,
 }
 
 impl RetryPolicy {

@@ -15,16 +15,11 @@
 //! （`<ns:loc>` 也能认）。
 //! 明确不支持 `.xml.gz`——解 gzip 要引库，和零依赖冲突。
 
-use crate::html::unescape;
+#[path = "Entry.rs"]
+pub mod entry;
+pub use entry::Entry;
 
-/// sitemap 里的一条。
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Entry {
-    pub loc: String,
-    pub lastmod: Option<String>,
-    /// 站点给的优先级提示（0.0–1.0）。v0.2 只解析，不入队、不排序。
-    pub priority: Option<String>,
-}
+use crate::html::unescape;
 
 /// 解析结果。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

@@ -22,38 +22,36 @@
 //! `GET` 自动带 `HEAD`（body 丢弃），`OPTIONS` 自动回 `204 + Allow`。
 //! 这两件是 HTTP 规范要求的，让使用者手写只会漏。
 
+#[path = "Route.rs"]
+pub mod route;
+pub use route::Route;
+
 use std::collections::HashMap;
 
 use crate::error::{Error, Result};
+
 use crate::runtime::context::Context;
+
 use crate::web::error::ApiError;
+
 use crate::web::envelope::{self};
+
 use crate::web::exception;
+
 use crate::web::middleware::Middleware;
+
 use crate::web::http::{Method, Status};
+
 use crate::web::path::PathTemplate;
+
 use crate::web::request::Request;
+
 use crate::web::response::{IntoResponse, Response};
 
 /// handler 必须 `Send + Sync`：它会在多个 worker 线程里被调用。
 /// 这条约束会传导到闭包捕获的类型——捕获一个 `Rc` 或 `RefCell` 就编译不过，
 /// 那正是我们要的（那些类型跨线程用会出错）。
 pub type HandlerFn = Box<dyn Fn(&mut Request, &Context) -> Response + Send + Sync>;
-
-pub struct Route {
-    pub method: Method,
-    pub template: PathTemplate,
-    handler: HandlerFn,
-    /// OpenAPI 描述。`None` 的路由仍会被列出来（只是没有 summary/参数说明），
-    /// 因为"路由存在但没写文档"应该是可见的，而不是从文档里凭空消失。
-    pub doc: Option<crate::web::openapi::RouteDoc>,
-}
-
-impl Route {
-    pub fn path(&self) -> &str {
-        &self.template.raw
-    }
-}
 
 /// 路径段上的一个节点。
 ///
@@ -565,7 +563,6 @@ fn allow_list(allowed: &[Method]) -> String {
     }
     out.join(", ")
 }
-
 
 #[cfg(test)]
 mod tests {

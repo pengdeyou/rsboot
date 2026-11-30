@@ -21,37 +21,19 @@
 //! 断开（而不是保持连接）是刻意的：一旦解析出现歧义，这条连接上后续字节的
 //! 归属就不可信了，继续复用等于把风险传给下一个请求。
 
+#[path = "Target.rs"]
+pub mod target;
+pub use target::Target;
+#[path = "BodyLen.rs"]
+pub mod body_len;
+pub use body_len::BodyLen;
+#[path = "ParsedRequest.rs"]
+pub mod parsed_request;
+pub use parsed_request::ParsedRequest;
+
 use crate::web::http::headers::HeaderSpare;
+
 use crate::web::http::{Headers, Method, Status};
-
-/// 请求行里的目标：`/path?query`。
-///
-/// 两个字段都是**原始请求头缓冲里的区间**，解析不做任何分配；`Request`
-/// 也直接借用它们，所以一次请求从头到尾只有 body 会分配。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Target<'a> {
-    pub path: &'a str,
-    pub query: &'a str,
-}
-
-/// 请求体的长度声明。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BodyLen {
-    /// 没有 body
-    None,
-    Length(usize),
-}
-
-#[derive(Debug)]
-pub struct ParsedRequest<'a> {
-    pub method: Method,
-    pub target: Target<'a>,
-    pub version: u8,
-    pub headers: Headers<'a>,
-    pub body_len: BodyLen,
-    /// `Connection: close` 或 HTTP/1.0 未要求 keep-alive
-    pub close: bool,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
@@ -71,8 +53,10 @@ impl ParseError {
 
 /// 头部的总字节上限。8 KiB 足以放下常见客户端的全部头，又挡住头部炸弹。
 pub const MAX_HEADER_BYTES: usize = 8 * 1024;
+
 /// 请求行上限（方法 + 目标 + 版本）。
 pub const MAX_REQUEST_LINE: usize = 8 * 1024;
+
 /// 单条头行的上限，防止一行就吃满配额。
 const MAX_HEADER_LINE: usize = 4 * 1024;
 
@@ -424,7 +408,6 @@ fn is_token_bytes(b: &[u8]) -> bool {
 fn eq_ci(s: &str, lower: &[u8]) -> bool {
     s.as_bytes().eq_ignore_ascii_case(lower)
 }
-
 
 fn truncate(s: &str) -> String {
     // 回显给客户端的错误信息里只放前 32 字节：既是诊断，又不把恶意长串铺开

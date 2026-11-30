@@ -9,45 +9,27 @@
 //! 队头卡住全场都得等；分桶后可以跳过还没到点的站去抓别的站，
 //! 只有在**所有**站都没到点时才真睡。
 
+#[path = "Item.rs"]
+pub mod item;
+pub use item::Item;
+#[path = "Push.rs"]
+pub mod push;
+pub use push::Push;
+#[path = "Pop.rs"]
+pub mod pop;
+pub use pop::Pop;
+
 use std::collections::{HashMap, HashSet, VecDeque};
+
 use std::fs::{File, OpenOptions};
+
 use std::io::{BufRead, BufReader, Write};
+
 use std::path::Path;
+
 use std::time::{Duration, Instant};
 
 use crate::url::Url;
-
-/// 队列里的一个待抓任务。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Item {
-    pub url: Url,
-    /// 距种子几跳。深度限制靠它，不做"路径深度"猜测。
-    pub depth: u32,
-    /// 从哪个页面发现它
-    pub referer: Option<String>,
-    /// 站内优先级，大的先抓（同分按入队顺序，FIFO）。
-    /// 跨站不比较——按 host 轮转是礼貌的一部分，抢占会饿死慢站。
-    pub priority: i32,
-}
-
-/// `push` 的结果。重复和超深都要能区分出来，统计里是两栏。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Push {
-    Accepted,
-    Duplicate,
-    TooDeep,
-}
-
-/// `pop` 的结果。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Pop {
-    Ready(Item),
-    /// 还轮不到你：要么所有站都在冷却，要么队列空了但还有别的 worker 在路上。
-    /// `Ready` 之后必须 `release`，否则这条会一直算"在路上"。
-    Wait(Duration),
-    /// 真的空了：队列没活，也没有任何 worker 在飞。这时候退出是安全的。
-    Empty,
-}
 
 struct Bucket {
     items: VecDeque<Item>,
