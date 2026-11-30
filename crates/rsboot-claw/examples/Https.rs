@@ -1,4 +1,4 @@
-//! 真实站点 HTTPS 冒烟：`cargo run --example https`
+//! 真实站点 HTTPS 冒烟：`cargo run --example Https`
 //!
 //! 走的是本 crate 自研的 TLS 1.3（没有 rustls、没有 openssl），用来验证握手、
 //! 证书链、应用数据收发在真实服务端上确实成立。

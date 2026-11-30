@@ -397,6 +397,9 @@ pub mod request;
 一类一文件：每个 public 类型单独一个文件，同目录并列，父模块用 `#[path]` 挂载并
 `pub use` 回原路径，模块名保持 snake_case。
 
+集成测试与示例同样按这条规则：`tests/Co.rs`、`examples/Hello.rs`，Cargo 的
+test/example 目标名随之变成 `cargo test --test Co`、`cargo run --example Hello`。
+
 ## 设计亮点
 
 1. **零第三方运行时。** HTTP/1.1 解析、keep-alive 连接管理、`writev` 批量写、poll 循环、M:N 调度器全部在仓库内。依赖层级是 serde 级，不是 tokio 级。少一层活动部件，也不用把版本绑在某个异步运行时的内部实现上。
@@ -422,7 +425,7 @@ pub mod request;
 ## 快速开始
 
 ```bash
-cargo run --example hello
+cargo run --example Hello
 curl -i http://127.0.0.1:8000/api/hello/rsboot
 ```
 

@@ -110,7 +110,7 @@
 ## البدء السريع
 
 ```bash
-cargo run --example hello
+cargo run --example Hello
 curl -i http://127.0.0.1:8000/api/hello/rsboot
 ```
 

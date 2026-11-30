@@ -8,7 +8,7 @@
 //! 统一异常、查库。
 //!
 //! ```bash
-//! cargo run -p rsboot --example hello
+//! cargo run -p rsboot --example Hello
 //! curl -i http://127.0.0.1:8000/
 //! curl -i http://127.0.0.1:8000/api/hello/rsboot
 //! curl -i http://127.0.0.1:8000/api/boom      # 统一异常形状

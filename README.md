@@ -407,6 +407,10 @@ pub mod request;
 `#[path]` 挂载并 `pub use` 回原路径。所以 `web::request::FromRequest` 与
 `web::request::Path` 仍然在同一个模块路径下，模块名保持 snake_case。
 
+集成测试与示例同样按这条规则：`tests/Co.rs`、`tests/CrawlE2e.rs`、
+`examples/Hello.rs`——文件名首字母大写，Cargo 的 test/example 目标名随之变化
+（`cargo test --test Co`、`cargo run --example Hello`）。
+
 ## Design highlights
 
 1. **No third-party runtime.** HTTP/1.1 parsing, keep-alive connection handling, `writev` batching, the poll loop and the M:N scheduler are all in-tree. The dependency list is serde-level, not tokio-level. Fewer moving parts, no version-lock to an async runtime's internals.
@@ -432,7 +436,7 @@ pub mod request;
 ## Quick start
 
 ```bash
-cargo run --example hello
+cargo run --example Hello
 curl -i http://127.0.0.1:8000/api/hello/rsboot
 ```
 

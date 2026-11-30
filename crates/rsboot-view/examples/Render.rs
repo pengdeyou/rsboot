@@ -1,4 +1,4 @@
-//! 跑一遍就能看到所有语法：`cargo run -p rsboot-view --example render`
+//! 跑一遍就能看到所有语法：`cargo run -p rsboot-view --example Render`
 //!
 //! 不连数据库、不起服务：只把一段页面渲染出来打到终端。
 
