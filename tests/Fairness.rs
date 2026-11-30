@@ -165,7 +165,10 @@ fn three_connections_ready_at_once_each_get_their_own_response() {
                     body.contains(want),
                     "round {round} 连接 {i} 拿到了别人的响应：{body}"
                 );
-                assert!(d < Duration::from_millis(500), "round {round} {p} 慢了：{d:?}");
+                assert!(
+                    d < Duration::from_millis(500),
+                    "round {round} {p} 慢了：{d:?}"
+                );
             }));
         }
         for h in hs {

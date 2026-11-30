@@ -12,23 +12,19 @@
 //! 后者会让"在 A 库的回调里访问 B 库"直接 panic，而多数据源场景下这恰恰是常态
 //! （主库写完去读报表库）。现在只有**同一个库自己嵌套**才会报错，那本来就不该做。
 
-#[path = "DbHealth.rs"]
-pub mod db_health;
-pub use db_health::DbHealth;
-
 use std::any::{Any, TypeId};
-
 use std::cell::{Ref, RefCell};
-
 use std::collections::HashMap;
-
 use std::sync::{Arc, RwLock};
 
 use rsbatis::{Dialect, Engine, Session, Sql};
 
 use crate::config::{Config, Environment};
-
 use crate::error::{Error, Result};
+
+#[path = "DbHealth.rs"]
+pub mod db_health;
+pub use db_health::DbHealth;
 
 pub struct Context {
     config: Arc<RwLock<Arc<Config>>>,
@@ -294,9 +290,7 @@ mod tests {
     #[test]
     fn nested_same_db_is_refused_with_explanation() {
         let c = ctx();
-        let e = c
-            .with_db(|_db| c.with_db(|_| Ok(())))
-            .unwrap_err();
+        let e = c.with_db(|_db| c.with_db(|_| Ok(()))).unwrap_err();
         assert!(e.to_string().contains("正在被外层使用"), "{e}");
     }
 

@@ -8,6 +8,10 @@
 //! 由 `into_response` 之外的写出口负责（`server` 层）。这里**不**偷偷清空 body，
 //! 否则调用方写了 body 却收不到，会很困惑。改由写出口按 RFC 丢弃并记 warn。
 
+use crate::web::error::ApiError;
+use crate::web::http::Headers;
+use crate::web::http::Status;
+
 #[path = "ChunkSink.rs"]
 pub mod chunk_sink;
 pub use chunk_sink::ChunkSink;
@@ -17,12 +21,6 @@ pub use stream_body::StreamBody;
 #[path = "IntoResponse.rs"]
 pub mod into_response;
 pub use into_response::IntoResponse;
-
-use crate::web::error::ApiError;
-
-use crate::web::http::Headers;
-
-use crate::web::http::Status;
 
 #[derive(Debug, Clone)]
 pub struct Response {
@@ -120,7 +118,8 @@ impl Response {
             api_error: None,
             stream: None,
         };
-        r.headers.insert_static("content-type", "text/html; charset=utf-8");
+        r.headers
+            .insert_static("content-type", "text/html; charset=utf-8");
         r
     }
 
@@ -180,8 +179,7 @@ impl IntoResponse for String {
 impl IntoResponse for Vec<u8> {
     fn into_response(self) -> Response {
         let mut r = Response::new(Status::OK);
-        r.headers
-            .insert("content-type", "application/octet-stream");
+        r.headers.insert("content-type", "application/octet-stream");
         r.body = self;
         r
     }
@@ -216,7 +214,10 @@ mod tests {
     #[test]
     fn str_and_string_become_text() {
         let r = "hi".into_response();
-        assert_eq!(r.headers.get("content-type"), Some("text/plain; charset=utf-8"));
+        assert_eq!(
+            r.headers.get("content-type"),
+            Some("text/plain; charset=utf-8")
+        );
         assert_eq!(String::from("hi").into_response().body, b"hi");
     }
 

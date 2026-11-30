@@ -47,7 +47,7 @@ pub fn parse(text: &str, origin: &str) -> Result<Vec<(String, String)>, String> 
         if content == "..." {
             continue;
         }
-        if content.starts_with('&') || content.starts_with('*') || content.starts_with("<<" ) {
+        if content.starts_with('&') || content.starts_with('*') || content.starts_with("<<") {
             return Err(format!(
                 "{origin}:{line_no} 不支持锚点/别名/合并（`&`、`*`、`<<`）。重复的配置请直接写两遍"
             ));
@@ -181,7 +181,9 @@ fn strip_comment(s: &str) -> &str {
                 continue;
             }
             // `#` 只有在行首或前面是空白时才算注释，否则是值的一部分
-            b'#' if quote.is_none() && (i == 0 || bytes[i - 1] == b' ' || bytes[i - 1] == b'\t') => {
+            b'#' if quote.is_none()
+                && (i == 0 || bytes[i - 1] == b' ' || bytes[i - 1] == b'\t') =>
+            {
                 return &s[..i];
             }
             _ => {}
@@ -230,7 +232,10 @@ mod tests {
     }
 
     fn get<'a>(v: &'a [(String, String)], k: &str) -> &'a str {
-        &v.iter().find(|(n, _)| n == k).unwrap_or_else(|| panic!("缺 {k}")).1
+        &v.iter()
+            .find(|(n, _)| n == k)
+            .unwrap_or_else(|| panic!("缺 {k}"))
+            .1
     }
 
     #[test]
@@ -329,9 +334,7 @@ mod tests {
 
     #[test]
     fn deep_nesting_after_sibling() {
-        let v = kvs(
-            "svc:\n  db:\n    pool:\n      min: 1\n      max: 9\n  http:\n    port: 80\n",
-        );
+        let v = kvs("svc:\n  db:\n    pool:\n      min: 1\n      max: 9\n  http:\n    port: 80\n");
         assert_eq!(get(&v, "svc.db.pool.min"), "1");
         assert_eq!(get(&v, "svc.db.pool.max"), "9");
         assert_eq!(get(&v, "svc.http.port"), "80");

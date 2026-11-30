@@ -104,7 +104,7 @@ impl<'a> Rt<'a> {
             store,
             scopes: vec![root],
             current: name.to_string(),
-        root: name.to_string(),
+            root: name.to_string(),
             line: 0,
             depth: 0,
             counters: HashMap::new(),
@@ -146,9 +146,7 @@ impl<'a> Rt<'a> {
                     for (cond, body) in arms {
                         let cv = self.eval(cond)?;
                         if self.truthy(&cv) {
-                            if let f @ (Flow::Break | Flow::Continue) =
-                                self.exec_flow(body, out)?
-                            {
+                            if let f @ (Flow::Break | Flow::Continue) = self.exec_flow(body, out)? {
                                 return Ok(f);
                             }
                             hit = true;
@@ -330,10 +328,7 @@ impl<'a> Rt<'a> {
                         None => String::new(),
                     };
                     let vals = match self.eval(values)? {
-                        Value::Array(a) => a
-                            .iter()
-                            .map(|x| self.display(x))
-                            .collect::<Vec<_>>(),
+                        Value::Array(a) => a.iter().map(|x| self.display(x)).collect::<Vec<_>>(),
                         Value::String(s) => s.split(',').map(|x| x.trim().to_string()).collect(),
                         other => vec![self.display(&other)],
                     };
@@ -448,12 +443,17 @@ impl<'a> Rt<'a> {
                         let mut n = 0i64;
                         while idx < total && n < max {
                             if n as usize >= MAX_ITER {
-                                return Err(self.err("section 循环超过 100 万次，检查 `max`/`step`"));
+                                return Err(
+                                    self.err("section 循环超过 100 万次，检查 `max`/`step`")
+                                );
                             }
                             // 每轮把 `$name` 绑成下标，`{$list[$i]}` 才写得顺手
                             let mut scope = HashMap::with_capacity(3);
                             scope.insert(name.clone(), Value::Number(idx.into()));
-                            scope.insert("smarty".to_string(), self.section_smarty(name, idx, total));
+                            scope.insert(
+                                "smarty".to_string(),
+                                self.section_smarty(name, idx, total),
+                            );
                             self.scopes.push(scope);
                             let f = self.exec_flow(body, out);
                             self.scopes.pop();
@@ -476,10 +476,7 @@ impl<'a> Rt<'a> {
                     let ttl_secs = match ttl {
                         Some(e) => {
                             let v = self.eval(e)?;
-                            v.as_f64()
-                                .unwrap_or(0.0)
-                                .max(0.0)
-                                .min(u64::MAX as f64) as u64
+                            v.as_f64().unwrap_or(0.0).max(0.0).min(u64::MAX as f64) as u64
                         }
                         None => 0,
                     };
@@ -514,7 +511,8 @@ impl<'a> Rt<'a> {
                             continue;
                         }
                         let mut buf = String::new();
-                        if let f @ (Flow::Break | Flow::Continue) = self.exec_flow(part, &mut buf)?
+                        if let f @ (Flow::Break | Flow::Continue) =
+                            self.exec_flow(part, &mut buf)?
                         {
                             return Ok(f);
                         }
@@ -553,9 +551,7 @@ impl<'a> Rt<'a> {
                         }
                     }
                 }
-                Stmt::Extends(_) => {
-                    return Err(self.err("内部错误：`{extends}` 没有在编译期展开"))
-                }
+                Stmt::Extends(_) => return Err(self.err("内部错误：`{extends}` 没有在编译期展开")),
                 Stmt::Call { name, args } => {
                     let Some(f) = self.engine.lookup_func(name) else {
                         return Err(self.err(format!("没有注册函数 `{{{name}}}`")));
@@ -1056,7 +1052,10 @@ fn apply_mod(name: &str, v: Value, args: &[Value], tz: i32) -> Result<(Value, bo
                 Some(n) => (n as usize).min(chars.len() - begin),
                 None => chars.len() - begin,
             };
-            (Value::String(chars[begin..begin + take].iter().collect()), false)
+            (
+                Value::String(chars[begin..begin + take].iter().collect()),
+                false,
+            )
         }
         "replace" => {
             let from = arg_str(0, "");
@@ -1073,7 +1072,9 @@ fn apply_mod(name: &str, v: Value, args: &[Value], tz: i32) -> Result<(Value, bo
             let parts: Vec<Value> = if s.is_empty() {
                 Vec::new()
             } else {
-                s.split(&sep).map(|x| Value::String(x.to_string())).collect()
+                s.split(&sep)
+                    .map(|x| Value::String(x.to_string()))
+                    .collect()
             };
             (Value::Array(parts), true)
         }

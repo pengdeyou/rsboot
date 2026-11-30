@@ -24,9 +24,9 @@ use crate::config::Config;
 use crate::error::{Error, Result};
 use crate::runtime::context::Context;
 use crate::web::http::{Method, Status};
+use crate::web::middleware::Middleware;
 use crate::web::request::Request;
 use crate::web::response::Response;
-use crate::web::middleware::Middleware;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum OriginRule {
@@ -209,7 +209,8 @@ impl Cors {
                 resp.headers.insert("vary", "origin");
             }
             if self.allow_credentials {
-                resp.headers.insert("access-control-allow-credentials", "true");
+                resp.headers
+                    .insert("access-control-allow-credentials", "true");
             }
         }
         resp
@@ -236,8 +237,10 @@ impl Middleware for Cors {
             .map(|s| s.to_ascii_uppercase());
         if let Some(m) = asked {
             if self.allow_methods.contains(&m) {
-                resp.headers
-                    .insert("access-control-allow-methods", &self.allow_methods.join(", "));
+                resp.headers.insert(
+                    "access-control-allow-methods",
+                    &self.allow_methods.join(", "),
+                );
             }
         }
 
@@ -319,7 +322,10 @@ mod tests {
         let cors = Cors::from_config(&c).unwrap().unwrap();
         let r = req(Method::Get, &[("origin", "https://b.com")]);
         let out = cors.after(&r, &ctx(), Response::text("x"));
-        assert_eq!(out.headers.get("access-control-allow-origin"), Some("https://b.com"));
+        assert_eq!(
+            out.headers.get("access-control-allow-origin"),
+            Some("https://b.com")
+        );
         assert_eq!(out.headers.get("vary"), Some("origin"));
     }
 
@@ -355,7 +361,11 @@ mod tests {
         );
         let out = cors.before(&mut r, &ctx()).expect("预检必须短路");
         assert_eq!(out.status, Status::NO_CONTENT);
-        assert!(out.headers.get("access-control-allow-methods").unwrap().contains("POST"));
+        assert!(out
+            .headers
+            .get("access-control-allow-methods")
+            .unwrap()
+            .contains("POST"));
         assert_eq!(out.headers.get("access-control-max-age"), Some("600"));
     }
 
@@ -397,7 +407,10 @@ mod tests {
         let cors = Cors::from_config(&c).unwrap().unwrap();
         let r = req(Method::Get, &[("origin", "http://localhost:5173")]);
         let out = cors.after(&r, &ctx(), Response::text("x"));
-        assert_eq!(out.headers.get("access-control-allow-origin"), Some("http://localhost:5173"));
+        assert_eq!(
+            out.headers.get("access-control-allow-origin"),
+            Some("http://localhost:5173")
+        );
     }
 
     fn ctx() -> Context {

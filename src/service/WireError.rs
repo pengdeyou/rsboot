@@ -8,14 +8,14 @@
 //!
 //! 把客户端解析塞进服务端解析函数里，两边的安全假设会互相污染。所以单开一个文件。
 
+use std::io::{BufRead, Read};
+
 #[path = "WireRequest.rs"]
 pub mod wire_request;
 pub use wire_request::WireRequest;
 #[path = "WireResponse.rs"]
 pub mod wire_response;
 pub use wire_response::WireResponse;
-
-use std::io::{BufRead, Read};
 
 /// 响应头总量上限。8 KiB 是常见代理（nginx 默认 4~8k）的量级。
 const MAX_HEAD_BYTES: usize = 8 * 1024;
@@ -75,8 +75,7 @@ fn read_line<R: BufRead>(r: &mut R) -> Result<String, WireError> {
     if line.ends_with(b"\r") {
         line.pop();
     }
-    String::from_utf8(line)
-        .map_err(|_| WireError::BadHeader("头部出现非法字节（非 UTF-8）".into()))
+    String::from_utf8(line).map_err(|_| WireError::BadHeader("头部出现非法字节（非 UTF-8）".into()))
 }
 
 /// 读一条完整响应（状态行 + 头 + 按规则定界的 body）。
@@ -209,7 +208,10 @@ mod tests {
     use std::io::BufReader;
 
     fn parse(bytes: &[u8]) -> Result<WireResponse, WireError> {
-        read_response(&mut BufReader::new(std::io::Cursor::new(bytes.to_vec())), 1 << 20)
+        read_response(
+            &mut BufReader::new(std::io::Cursor::new(bytes.to_vec())),
+            1 << 20,
+        )
     }
 
     #[test]

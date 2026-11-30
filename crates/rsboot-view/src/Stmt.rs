@@ -5,6 +5,10 @@
 //!
 //! 语法层换成 Smarty 的：`{$var}`、`{if}`、`{foreach}`、`|escape`。
 
+use serde::{Deserialize, Serialize};
+
+use serde_json::Value;
+
 #[path = "SyntaxError.rs"]
 pub mod syntax_error;
 pub use syntax_error::SyntaxError;
@@ -17,10 +21,6 @@ pub use bin_op::BinOp;
 #[path = "Expr.rs"]
 pub mod expr;
 pub use expr::Expr;
-
-use serde::{Deserialize, Serialize};
-
-use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Stmt {
@@ -329,8 +329,7 @@ impl<'a> P<'a> {
                 }
                 let name =
                     name.ok_or_else(|| SyntaxError::new(line, "section 缺少 `name=\"…\"`"))?;
-                let iter =
-                    iter.ok_or_else(|| SyntaxError::new(line, "section 缺少 `loop=$…`"))?;
+                let iter = iter.ok_or_else(|| SyntaxError::new(line, "section 缺少 `loop=$…`"))?;
                 self.loops += 1;
                 let r = self.nodes(&["/section", "sectionelse"]);
                 self.loops -= 1;
@@ -404,10 +403,7 @@ impl<'a> P<'a> {
             }
             "break" | "continue" => {
                 if !rest.trim().is_empty() {
-                    return Err(SyntaxError::new(
-                        line,
-                        format!("`{{{name}}}` 不带参数"),
-                    ));
+                    return Err(SyntaxError::new(line, format!("`{{{name}}}` 不带参数")));
                 }
                 if self.loops == 0 {
                     return Err(SyntaxError::new(
@@ -462,8 +458,7 @@ impl<'a> P<'a> {
                         params.push((k, e));
                     }
                 }
-                let tpl =
-                    tpl.ok_or_else(|| SyntaxError::new(line, "include 缺少 `file=\"…\"`"))?;
+                let tpl = tpl.ok_or_else(|| SyntaxError::new(line, "include 缺少 `file=\"…\"`"))?;
                 Ok(Stmt::Include { tpl, params })
             }
             "extends" => {
@@ -811,7 +806,10 @@ fn interpolate(s: &str, line: usize) -> Result<Expr, SyntaxError> {
                 continue;
             }
         }
-        if b[i] == b'$' && b.get(i + 1).is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') {
+        if b[i] == b'$'
+            && b.get(i + 1)
+                .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
+        {
             flush(&mut parts, lit_start, i);
             let mut j = i + 1;
             while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_') {
@@ -889,7 +887,9 @@ fn parse_args(s: &str, line: usize) -> Result<Vec<(String, Expr)>, SyntaxError> 
         if p.at_end() {
             break;
         }
-        let name = p.ident().ok_or_else(|| SyntaxError::new(line, "参数名不合法"))?;
+        let name = p
+            .ident()
+            .ok_or_else(|| SyntaxError::new(line, "参数名不合法"))?;
         if !p.eat(b'=') {
             return Err(SyntaxError::new(line, format!("参数 `{name}` 缺少 `=`")));
         }
@@ -1277,8 +1277,7 @@ impl<'a> Ex<'a> {
     fn number(&mut self) -> Result<Expr, SyntaxError> {
         let start = self.i;
         while let Some(c) = self.peek() {
-            if c.is_ascii_digit() || c == b'.' || c == b'e' || c == b'E' || c == b'+' || c == b'-'
-            {
+            if c.is_ascii_digit() || c == b'.' || c == b'e' || c == b'E' || c == b'+' || c == b'-' {
                 // `1-2` 的 `-` 是运算符，不是数字的一部分；`1e-3` 的才是
                 if (c == b'+' || c == b'-')
                     && !matches!(self.s.get(self.i.wrapping_sub(1)), Some(b'e') | Some(b'E'))
@@ -1449,7 +1448,8 @@ mod tests {
             } => {
                 assert_eq!(key.as_deref(), Some("k"));
                 assert_eq!(val, "v");
-                println!("BODY={:?}", body); assert_eq!(body.len(), 1);
+                println!("BODY={:?}", body);
+                assert_eq!(body.len(), 1);
                 assert_eq!(else_, &vec![Stmt::Text("empty".into())]);
             }
             other => panic!("{other:?}"),

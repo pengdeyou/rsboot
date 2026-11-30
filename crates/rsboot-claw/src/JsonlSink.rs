@@ -20,7 +20,12 @@ impl JsonlSink {
 
     /// 追加到已有文件（续爬的场景）。
     pub fn append(path: impl AsRef<Path>) -> std::io::Result<Self> {
-        Self::from_file(std::fs::OpenOptions::new().create(true).append(true).open(path)?)
+        Self::from_file(
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)?,
+        )
     }
 
     pub(crate) fn from_file(f: File) -> std::io::Result<Self> {

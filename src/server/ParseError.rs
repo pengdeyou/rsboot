@@ -21,6 +21,9 @@
 //! 断开（而不是保持连接）是刻意的：一旦解析出现歧义，这条连接上后续字节的
 //! 归属就不可信了，继续复用等于把风险传给下一个请求。
 
+use crate::web::http::headers::HeaderSpare;
+use crate::web::http::{Headers, Method, Status};
+
 #[path = "Target.rs"]
 pub mod target;
 pub use target::Target;
@@ -30,10 +33,6 @@ pub use body_len::BodyLen;
 #[path = "ParsedRequest.rs"]
 pub mod parsed_request;
 pub use parsed_request::ParsedRequest;
-
-use crate::web::http::headers::HeaderSpare;
-
-use crate::web::http::{Headers, Method, Status};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
@@ -121,12 +120,8 @@ pub(crate) fn parse_head_with<'a>(
     let target_raw = &request_line[sp1 + 1..sp2];
     let version_raw = &request_line[sp2 + 1..];
 
-    let method = Method::parse(method_raw).ok_or_else(|| {
-        ParseError::new(
-            Status(501),
-            format!("不支持的方法 `{method_raw}`"),
-        )
-    })?;
+    let method = Method::parse(method_raw)
+        .ok_or_else(|| ParseError::new(Status(501), format!("不支持的方法 `{method_raw}`")))?;
 
     let version = match version_raw {
         "HTTP/1.1" => 1,
@@ -295,10 +290,7 @@ pub(crate) fn parse_head_with<'a>(
         // 记下区间而不是复制字符串：一个请求省掉 16~24 次分配。
         // 名字从行首开始（前导 OWS 上面已经拒掉了），不用再加偏移。
         let name_off = line_start;
-        headers.push_sliced(
-            name_off as u32..name_end as u32,
-            vs as u32..ve as u32,
-        );
+        headers.push_sliced(name_off as u32..name_end as u32, vs as u32..ve as u32);
 
         // 每头只看一次长度再比字节：原来三条 `eq_ignore_ascii_case` 串行，
         // 一个头要扫三遍。长度不等就直接落到 `_`。
@@ -346,7 +338,10 @@ pub(crate) fn parse_head_with<'a>(
         ));
     }
     if version == 1 && !host_seen {
-        return Err(ParseError::new(Status::BAD_REQUEST, "HTTP/1.1 必须带 `Host` 头"));
+        return Err(ParseError::new(
+            Status::BAD_REQUEST,
+            "HTTP/1.1 必须带 `Host` 头",
+        ));
     }
 
     let body_len = match content_length {
@@ -467,10 +462,6 @@ mod tests {
         parse_head(head, 1024 * 1024).expect_err("应当被拒绝")
     }
 
-
-
-
-
     /// 请求头解析的成本。两组样本：压测器实发的极简头（3 行），
     /// 和真实浏览器/客户端常见规模（12 头 ≈ 700 B）。
     #[test]
@@ -518,7 +509,9 @@ if-none-match: \"33a64df5\"\r\n\
 
     #[test]
     fn te_and_cl_together_is_rejected() {
-        let e = err("POST /x HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n");
+        let e = err(
+            "POST /x HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n",
+        );
         assert_eq!(e.status, Status::BAD_REQUEST);
         assert!(e.message.contains("歧义"), "{}", e.message);
     }
@@ -567,8 +560,11 @@ if-none-match: \"33a64df5\"\r\n\
 
     #[test]
     fn oversized_body_is_413() {
-        let e = parse_head("POST /x HTTP/1.1\r\nHost: a\r\nContent-Length: 999999999\r\n", 1024)
-            .unwrap_err();
+        let e = parse_head(
+            "POST /x HTTP/1.1\r\nHost: a\r\nContent-Length: 999999999\r\n",
+            1024,
+        )
+        .unwrap_err();
         assert_eq!(e.status, Status::PAYLOAD_TOO_LARGE);
     }
 

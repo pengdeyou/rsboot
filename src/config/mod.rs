@@ -13,7 +13,6 @@ use std::path::Path;
 use crate::error::{Error, Result};
 
 #[path = "Environment.rs"]
-
 pub mod environment;
 #[path = "Layered.rs"]
 pub mod layered;

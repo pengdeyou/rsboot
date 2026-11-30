@@ -123,11 +123,7 @@ impl Robots {
                 .iter()
                 .any(|a| *a != "*" && !a.is_empty() && ua.starts_with(a.as_str()))
         });
-        let picked = specific.or_else(|| {
-            groups
-                .iter()
-                .find(|g| g.agents.iter().any(|a| a == "*"))
-        });
+        let picked = specific.or_else(|| groups.iter().find(|g| g.agents.iter().any(|a| a == "*")));
         if let Some(g) = picked {
             robots.rules = g.rules.clone();
             robots.crawl_delay = g.crawl_delay;
@@ -241,7 +237,10 @@ Disallow: /only-for-claw
 
     #[test]
     fn wildcards_and_anchors() {
-        let r = Robots::parse("User-agent: *\nDisallow: /*.pdf$\nDisallow: /search*q=\n", "x");
+        let r = Robots::parse(
+            "User-agent: *\nDisallow: /*.pdf$\nDisallow: /search*q=\n",
+            "x",
+        );
         assert!(!r.allowed("/a/b.pdf"));
         assert!(r.allowed("/a/b.pdf.html"), "$ 要求整串结尾");
         assert!(!r.allowed("/search?q=rust"));

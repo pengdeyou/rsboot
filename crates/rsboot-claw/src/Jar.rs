@@ -136,7 +136,12 @@ impl Jar {
     }
 
     /// 吃一个响应的全部 `Set-Cookie` 头。
-    pub fn store_headers(&mut self, host: &str, headers: &[(String, String)], now: SystemTime) -> usize {
+    pub fn store_headers(
+        &mut self,
+        host: &str,
+        headers: &[(String, String)],
+        now: SystemTime,
+    ) -> usize {
         let mut n = 0;
         for (k, v) in headers {
             if k.eq_ignore_ascii_case("set-cookie") && self.store(host, v, now) {
@@ -150,7 +155,13 @@ impl Jar {
     ///
     /// 按 path 长度降序：更具体的 cookie 排在前面，服务端按"第一个同名"取时
     /// 拿到的是最具体那个（RFC 6265 §5.4 的建议顺序）。
-    pub fn header_for(&self, host: &str, path: &str, secure: bool, now: SystemTime) -> Option<String> {
+    pub fn header_for(
+        &self,
+        host: &str,
+        path: &str,
+        secure: bool,
+        now: SystemTime,
+    ) -> Option<String> {
         let mut picked: Vec<&Cookie> = self
             .by_host
             .values()

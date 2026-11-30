@@ -39,14 +39,12 @@ impl Environment {
                 Err(_) => return Ok((Self::from_build(), false)),
             },
         };
-        Self::parse(&raw.0)
-            .map(|e| (e, true))
-            .map_err(|_| {
-                format!(
-                    "{}(来自 {}) 不是合法环境名。可选：dev、prod（也接受 development、production）",
-                    raw.0, raw.1
-                )
-            })
+        Self::parse(&raw.0).map(|e| (e, true)).map_err(|_| {
+            format!(
+                "{}(来自 {}) 不是合法环境名。可选：dev、prod（也接受 development、production）",
+                raw.0, raw.1
+            )
+        })
     }
 
     fn parse(s: &str) -> Result<Self, ()> {
@@ -115,7 +113,9 @@ pub fn apply_profile(entries: Vec<(String, String)>, env: Environment) -> Vec<(S
         .iter()
         .filter(|(k, _)| {
             !k.starts_with(&want)
-                && !others.iter().any(|p| k.starts_with(p) || k == p.trim_end_matches('.'))
+                && !others
+                    .iter()
+                    .any(|p| k.starts_with(p) || k == p.trim_end_matches('.'))
         })
         .cloned()
         .collect();

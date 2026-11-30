@@ -7,11 +7,11 @@
 //! 只处理 definite length（DER 强制要求，CA 签出来的证书不会有不定长）。
 //! 长格式长度（`0x81/0x82...`）要支持——真实证书的 TBS 经常超过 256 字节。
 
+use core::fmt;
+
 #[path = "Reader.rs"]
 pub mod reader;
 pub use reader::Reader;
-
-use core::fmt;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct DerError(pub &'static str);
@@ -56,8 +56,7 @@ fn parse_time(s: &str, four_digit_year: bool) -> Result<i64> {
     let hour = num(6 + shift, 2);
     let min = num(8 + shift, 2);
     let sec = num(10 + shift, 2);
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || min > 59 || sec > 60
-    {
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || min > 59 || sec > 60 {
         return Err(DerError("time out of range"));
     }
     Ok(days_from_civil(year, month, day) * 86400 + hour * 3600 + min * 60 + sec)

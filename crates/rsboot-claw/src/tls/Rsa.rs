@@ -9,12 +9,9 @@ use super::sha512;
 
 /// DigestInfo ::= SEQUENCE { AlgorithmIdentifier, OCTET STRING } 的 DER 前缀
 /// （RFC 8017 §9.2 注 1），不含摘要值本身。
-const SHA256_DIGEST_INFO: [u8; 19] =
-    hex_const(b"3031300d060960864801650304020105000420");
-const SHA384_DIGEST_INFO: [u8; 19] =
-    hex_const(b"3041300d060960864801650304020205000430");
-const SHA512_DIGEST_INFO: [u8; 19] =
-    hex_const(b"3051300d060960864801650304020305000440");
+const SHA256_DIGEST_INFO: [u8; 19] = hex_const(b"3031300d060960864801650304020105000420");
+const SHA384_DIGEST_INFO: [u8; 19] = hex_const(b"3041300d060960864801650304020205000430");
+const SHA512_DIGEST_INFO: [u8; 19] = hex_const(b"3051300d060960864801650304020305000440");
 
 const fn hex_const(s: &[u8]) -> [u8; 19] {
     let mut out = [0u8; 19];
@@ -232,7 +229,6 @@ pub fn verify_pss_sha256(n_be: &[u8], e_be: &[u8], msg: &[u8], sig: &[u8]) -> bo
     m_prime.extend_from_slice(salt);
     sha256::sha256(&m_prime) == h
 }
-
 
 #[cfg(test)]
 mod tests {

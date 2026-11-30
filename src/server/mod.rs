@@ -32,7 +32,6 @@ use crate::server::conn::Limits;
 use crate::web::route::Router;
 
 #[path = "Clock.rs"]
-
 pub mod clock;
 #[path = "CoIo.rs"]
 pub mod coio;
@@ -51,7 +50,6 @@ pub mod signal;
 pub mod write;
 
 #[path = "Loop.rs"]
-
 pub(crate) mod accept;
 #[path = "Lifecycle.rs"]
 pub(crate) mod lifecycle;
@@ -344,23 +342,23 @@ fn raise_backlog(l: &TcpListener) {
 #[cfg(not(unix))]
 fn raise_backlog(_l: &TcpListener) {}
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::TcpStream;
     use crate::config::{Config, Environment};
     use crate::web::http::{Method, Status};
     use crate::web::request::Request;
     use crate::web::response::Response;
     use std::io::Read;
+    use std::net::TcpStream;
 
     fn ctx() -> Result<Context> {
         Ok(Context::new(
             Config::new(),
             vec![(
                 "default".to_string(),
-                rsbatis::create_engine("sqlite://:memory:").map_err(|e| Error::Missing(e.message))?,
+                rsbatis::create_engine("sqlite://:memory:")
+                    .map_err(|e| Error::Missing(e.message))?,
             )],
             Some("default".to_string()),
             Environment::Dev,
@@ -400,10 +398,16 @@ mod tests {
             .unwrap();
         let (addr, stop, h) = start(router);
 
-        let resp = roundtrip(addr, "GET /hi HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+        let resp = roundtrip(
+            addr,
+            "GET /hi HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+        );
         assert!(resp.starts_with("HTTP/1.1 200 OK"), "{resp}");
         assert!(resp.contains("content-length: 5"), "{resp}");
-        assert!(resp.contains("x-request-id:"), "响应必须回写 trace id：{resp}");
+        assert!(
+            resp.contains("x-request-id:"),
+            "响应必须回写 trace id：{resp}"
+        );
         assert!(resp.ends_with("hello"), "{resp}");
 
         stop.store(true, Ordering::Relaxed);
@@ -412,9 +416,14 @@ mod tests {
 
     #[test]
     fn unknown_path_is_404_json() {
-        let router = Router::new().get("/hi", |_, _| Response::text("x")).unwrap();
+        let router = Router::new()
+            .get("/hi", |_, _| Response::text("x"))
+            .unwrap();
         let (addr, stop, h) = start(router);
-        let resp = roundtrip(addr, "GET /nope HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+        let resp = roundtrip(
+            addr,
+            "GET /nope HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+        );
         assert!(resp.starts_with("HTTP/1.1 404 Not Found"), "{resp}");
         stop.store(true, Ordering::Relaxed);
         h.join().unwrap();
@@ -423,7 +432,9 @@ mod tests {
     #[test]
     fn keep_alive_serves_two_requests_on_one_connection() {
         use std::io::Write as _;
-        let router = Router::new().get("/hi", |_, _| Response::text("ok")).unwrap();
+        let router = Router::new()
+            .get("/hi", |_, _| Response::text("ok"))
+            .unwrap();
         let (addr, stop, h) = start(router);
         let mut s = TcpStream::connect(addr).unwrap();
         s.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
@@ -449,21 +460,28 @@ mod tests {
 
     #[test]
     fn smuggling_attempt_is_rejected_with_close() {
-        let router = Router::new().post("/x", |_, _| Response::text("x")).unwrap();
+        let router = Router::new()
+            .post("/x", |_, _| Response::text("x"))
+            .unwrap();
         let (addr, stop, h) = start(router);
         let resp = roundtrip(
             addr,
             "POST /x HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\nhello",
         );
         assert!(resp.contains("400 Bad Request"), "{resp}");
-        assert!(resp.contains("connection: close"), "歧义请求必须断开：{resp}");
+        assert!(
+            resp.contains("connection: close"),
+            "歧义请求必须断开：{resp}"
+        );
         stop.store(true, Ordering::Relaxed);
         h.join().unwrap();
     }
 
     #[test]
     fn oversized_body_is_413() {
-        let router = Router::new().post("/x", |_, _| Response::text("x")).unwrap();
+        let router = Router::new()
+            .post("/x", |_, _| Response::text("x"))
+            .unwrap();
         let server = Server::bind(
             "127.0.0.1:0",
             Arc::new(router),
@@ -498,10 +516,16 @@ mod tests {
             .unwrap();
         let (addr, stop, h) = start(router);
 
-        let r1 = roundtrip(addr, "GET /boom HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+        let r1 = roundtrip(
+            addr,
+            "GET /boom HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+        );
         assert!(r1.contains("500"), "{r1}");
         // 同一个 worker 仍然能服务下一条连接
-        let r2 = roundtrip(addr, "GET /ok HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+        let r2 = roundtrip(
+            addr,
+            "GET /ok HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+        );
         assert!(r2.contains("200 OK") && r2.ends_with("fine"), "{r2}");
 
         stop.store(true, Ordering::Relaxed);

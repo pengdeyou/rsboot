@@ -57,10 +57,7 @@ impl PathTemplate {
                 if name.is_empty() {
                     return Err(format!("路径参数名是空的：`{raw}`"));
                 }
-                if !name
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '_')
-                {
+                if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                     return Err(format!(
                         "路径参数名只能用字母、数字、`_`：`{{{name}}}` 在 `{raw}` 里"
                     ));
@@ -165,7 +162,9 @@ impl PathTemplate {
         let mut params = Vec::with_capacity(self.param_count);
         let mut parts = trimmed.split('/');
         for seg in self.segs.iter() {
-            let Some(part) = parts.next() else { return None };
+            let Some(part) = parts.next() else {
+                return None;
+            };
             match seg {
                 Seg::Lit(l) => {
                     if l.as_str() != part {
@@ -247,8 +246,9 @@ mod tests {
     fn bench_miss_scan() {
         let statics: Vec<PathTemplate> =
             (0..200).map(|i| t(&format!("/api/v1/route{i}"))).collect();
-        let params: Vec<PathTemplate> =
-            (0..200).map(|i| t(&format!("/api/v1/seg{i}/{{id}}"))).collect();
+        let params: Vec<PathTemplate> = (0..200)
+            .map(|i| t(&format!("/api/v1/seg{i}/{{id}}")))
+            .collect();
         let n = 2000usize;
 
         let path = "/api/v1/route199";
@@ -340,11 +340,15 @@ mod tests {
 
     #[test]
     fn template_validation_errors() {
-        assert!(PathTemplate::parse("users").unwrap_err().contains("以 `/` 开头"));
+        assert!(PathTemplate::parse("users")
+            .unwrap_err()
+            .contains("以 `/` 开头"));
         assert!(PathTemplate::parse("/a/").unwrap_err().contains("不要以"));
         assert!(PathTemplate::parse("/a//b").unwrap_err().contains("连续"));
         assert!(PathTemplate::parse("/a/{}").unwrap_err().contains("空的"));
-        assert!(PathTemplate::parse("/a/{x y}").unwrap_err().contains("只能用"));
+        assert!(PathTemplate::parse("/a/{x y}")
+            .unwrap_err()
+            .contains("只能用"));
         assert!(PathTemplate::parse("/{id}/{id}")
             .unwrap_err()
             .contains("重复"));

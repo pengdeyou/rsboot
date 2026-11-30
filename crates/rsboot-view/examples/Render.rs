@@ -77,7 +77,11 @@ fn main() {
              <p>{$ts|date:\"%Y-%m-%d %H:%M\"}</p>",
         )
         .unwrap();
-    println!("{}", s2.render("s", &json!({"xs": [1, 2], "ts": 1735689600})).unwrap());
+    println!(
+        "{}",
+        s2.render("s", &json!({"xs": [1, 2], "ts": 1735689600}))
+            .unwrap()
+    );
 
     // `{section}`：老模板里的下标循环，`$i` 直接绑成下标
     let sec = Engine::new()
@@ -86,7 +90,11 @@ fn main() {
             "<p>{section name=i loop=$xs}{if $smarty.section.i.first}<b>{/if}{$xs[$i]}{if $smarty.section.i.last}</b>{/if}{sectionelse}空{/section}</p>",
         )
         .unwrap();
-    println!("{}", sec.render("sec", &json!({"xs": ["甲", "乙", "丙"]})).unwrap());
+    println!(
+        "{}",
+        sec.render("sec", &json!({"xs": ["甲", "乙", "丙"]}))
+            .unwrap()
+    );
 
     // `{while}` + `{break}`：先按 key 分页凑够 3 条就停
     let w = Engine::new()

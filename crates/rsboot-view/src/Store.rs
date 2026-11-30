@@ -199,7 +199,11 @@ pub(crate) fn build(
             cache_hits += 1;
             continue;
         }
-        if let Some(e) = disk.as_ref().and_then(|d| d.get(&name)).filter(|e| reuse(e)) {
+        if let Some(e) = disk
+            .as_ref()
+            .and_then(|d| d.get(&name))
+            .filter(|e| reuse(e))
+        {
             ast.insert(name.clone(), e.clone());
             cache_hits += 1;
             continue;
@@ -262,7 +266,10 @@ fn compose_all(
     let mut templates = HashMap::with_capacity(raw.len());
     for name in raw.keys() {
         let mut stack = Vec::new();
-        templates.insert(name.clone(), Arc::new(crate::compose(&raw, name, &mut stack)?));
+        templates.insert(
+            name.clone(),
+            Arc::new(crate::compose(&raw, name, &mut stack)?),
+        );
     }
     Ok(Store {
         templates,
@@ -283,7 +290,10 @@ pub(crate) fn build_srcs(srcs: &HashMap<String, Vec<Stmt>>) -> Result<Store, Err
     let mut templates = HashMap::with_capacity(raw.len());
     for name in raw.keys() {
         let mut stack = Vec::new();
-        templates.insert(name.clone(), Arc::new(crate::compose(&raw, name, &mut stack)?));
+        templates.insert(
+            name.clone(),
+            Arc::new(crate::compose(&raw, name, &mut stack)?),
+        );
     }
     Ok(Store {
         templates,

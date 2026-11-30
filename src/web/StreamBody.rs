@@ -6,7 +6,9 @@ use super::*;
 /// `FnOnce` 会让它编不过。代价是内部状态得自己拿 `Mutex` 包起来——反正
 /// 一条流只写一次，那把锁永远不竞争。
 #[derive(Clone)]
-pub struct StreamBody(std::sync::Arc<dyn Fn(&mut dyn ChunkSink) -> std::io::Result<()> + Send + Sync>);
+pub struct StreamBody(
+    std::sync::Arc<dyn Fn(&mut dyn ChunkSink) -> std::io::Result<()> + Send + Sync>,
+);
 
 impl std::fmt::Debug for StreamBody {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

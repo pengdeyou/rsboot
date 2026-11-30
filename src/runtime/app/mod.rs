@@ -4,16 +4,15 @@
 //! 一个 386 行的 `app.rs` 混着五件事，是混乱的开始。
 
 #[path = "Builder.rs"]
-
 mod builder;
 #[path = "Databases.rs"]
 mod databases;
-#[path = "Serve.rs"]
-mod serve;
 #[path = "Lifecycle.rs"]
 mod lifecycle;
 #[path = "Migrate.rs"]
 mod migrate;
+#[path = "Serve.rs"]
+mod serve;
 
 pub use builder::Builder;
 

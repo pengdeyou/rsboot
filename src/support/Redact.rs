@@ -24,7 +24,9 @@ pub fn url(u: &str) -> String {
         }
     }
 
-    for key in ["password", "passwd", "pwd", "token", "secret", "api_key", "apikey"] {
+    for key in [
+        "password", "passwd", "pwd", "token", "secret", "api_key", "apikey",
+    ] {
         out = mask_query_param(&out, key);
     }
     out
@@ -81,7 +83,10 @@ mod tests {
 
     #[test]
     fn sensitive_query_params_are_masked() {
-        assert_eq!(url("http://h/x?password=abc&a=1"), "http://h/x?password=***&a=1");
+        assert_eq!(
+            url("http://h/x?password=abc&a=1"),
+            "http://h/x?password=***&a=1"
+        );
         assert_eq!(url("http://h/x?a=1&token=zz"), "http://h/x?a=1&token=***");
     }
 
@@ -93,6 +98,9 @@ mod tests {
 
     #[test]
     fn value_with_hash_keeps_rest() {
-        assert_eq!(url("http://h/x?password=a#frag"), "http://h/x?password=***#frag");
+        assert_eq!(
+            url("http://h/x?password=a#frag"),
+            "http://h/x?password=***#frag"
+        );
     }
 }

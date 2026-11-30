@@ -17,7 +17,6 @@
 //! "等待请用 `rsboot::sleep` 或框架提供的 I/O 原语"。
 
 #[path = "Co.rs"]
-
 pub mod co;
 #[path = "CoReader.rs"]
 pub mod net;

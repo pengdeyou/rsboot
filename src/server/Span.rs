@@ -218,14 +218,8 @@ pub const PREP_SERVE: usize = 5;
 pub const PREP_STAGES: usize = 6;
 /// 最后一段的下标：`note_prep` 收到它就顺手打一行。
 pub const PREP_LAST: usize = PREP_STAGES - 1;
-pub const PREP_NAMES: [&str; PREP_STAGES] = [
-    "pump",
-    "drain",
-    "recv",
-    "rebalance",
-    "reset",
-    "serve",
-];
+pub const PREP_NAMES: [&str; PREP_STAGES] =
+    ["pump", "drain", "recv", "rebalance", "reset", "serve"];
 
 static PREP_NS: [AtomicU64; PREP_STAGES] = [
     AtomicU64::new(0),
@@ -267,14 +261,20 @@ pub fn note_prep(stage: usize, from: u64, to: u64) {
                 sum += v;
                 s.push_str(&format!("{name} {v:.0}  "));
             }
-            let wait = POLL_NS.load(Ordering::Relaxed) as f64 / POLL_CNT.load(Ordering::Relaxed).max(1) as f64;
-            let round = ROUND_NS.load(Ordering::Relaxed) as f64 / POLL_CNT.load(Ordering::Relaxed).max(1) as f64;
+            let wait = POLL_NS.load(Ordering::Relaxed) as f64
+                / POLL_CNT.load(Ordering::Relaxed).max(1) as f64;
+            let round = ROUND_NS.load(Ordering::Relaxed) as f64
+                / POLL_CNT.load(Ordering::Relaxed).max(1) as f64;
             let served = SERVED.load(Ordering::Relaxed) as f64 / n as f64;
-            let steps = PUMP_STEPS.load(Ordering::Relaxed) as f64 / SERVED.load(Ordering::Relaxed).max(1) as f64;
+            let steps = PUMP_STEPS.load(Ordering::Relaxed) as f64
+                / SERVED.load(Ordering::Relaxed).max(1) as f64;
             // pump 段每步的净开销：pump 段里还含着被它 resume 的协程服务时间，
             // 把那部分（七段合计）减掉才是调度本身的成本。
             let pstep = if steps > 0.0 {
-                let pump_ns = PREP_NS[0].load(Ordering::Relaxed) as f64 / SERVED.load(Ordering::Relaxed).max(1) as f64 / steps - 2600.0;
+                let pump_ns = PREP_NS[0].load(Ordering::Relaxed) as f64
+                    / SERVED.load(Ordering::Relaxed).max(1) as f64
+                    / steps
+                    - 2600.0;
                 pump_ns.max(0.0)
             } else {
                 0.0

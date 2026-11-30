@@ -9,7 +9,9 @@ pub enum Error {
     /// TLS 握手或记录层失败
     Tls(String),
     /// 响应体超过上限
-    BodyTooLarge { limit: usize },
+    BodyTooLarge {
+        limit: usize,
+    },
     /// 重定向超过上限
     TooManyRedirects(usize),
     /// 连不上

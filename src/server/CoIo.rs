@@ -67,15 +67,11 @@ impl Read for CoIo {
                     }
                     // 每次挂起都重标一个心跳截止点：到期由定时器叫醒，
                     // 醒来过点了就交回 `read_head` 的 elapsed 判定
-                    let dl = crate::server::clock::now_ns()
-                        + IDLE_POLL.as_nanos() as u64;
+                    let dl = crate::server::clock::now_ns() + IDLE_POLL.as_nanos() as u64;
                     mn::sched::wait_fd_until(fd, Some(dl));
                     if crate::server::clock::now_ns() >= dl {
                         mn::sched::cancel_wait(fd);
-                        return Err(io::Error::new(
-                            io::ErrorKind::WouldBlock,
-                            "读请求超时",
-                        ));
+                        return Err(io::Error::new(io::ErrorKind::WouldBlock, "读请求超时"));
                     }
                 }
                 other => return other,

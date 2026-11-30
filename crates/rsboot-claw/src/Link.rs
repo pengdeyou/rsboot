@@ -161,7 +161,9 @@ pub fn scan(html: &str) -> Document {
                 }
             }
             "meta" => {
-                let name_l = attr(&attrs, "name").unwrap_or_default().to_ascii_lowercase();
+                let name_l = attr(&attrs, "name")
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
                 let prop = attr(&attrs, "property")
                     .unwrap_or_default()
                     .to_ascii_lowercase();
@@ -431,7 +433,10 @@ mod tests {
     #[test]
     fn headings_and_text() {
         let d = scan("<h1>标题一</h1><p>正文<br>换行</p><h3>三级</h3>");
-        assert_eq!(d.headings, vec![(1, "标题一".to_string()), (3, "三级".to_string())]);
+        assert_eq!(
+            d.headings,
+            vec![(1, "标题一".to_string()), (3, "三级".to_string())]
+        );
         assert_eq!(d.headings_text(), "标题一 三级");
         assert_eq!(d.text, "标题一正文换行三级");
     }

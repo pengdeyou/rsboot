@@ -15,11 +15,11 @@
 //! （`<ns:loc>` 也能认）。
 //! 明确不支持 `.xml.gz`——解 gzip 要引库，和零依赖冲突。
 
+use crate::html::unescape;
+
 #[path = "Entry.rs"]
 pub mod entry;
 pub use entry::Entry;
-
-use crate::html::unescape;
 
 /// 解析结果。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -166,7 +166,10 @@ fn find_byte(b: &[u8], from: usize, needle: u8) -> Option<usize> {
     if from >= b.len() {
         return None;
     }
-    b[from..].iter().position(|&c| c == needle).map(|p| p + from)
+    b[from..]
+        .iter()
+        .position(|&c| c == needle)
+        .map(|p| p + from)
 }
 
 fn find_sub(b: &[u8], from: usize, needle: &[u8]) -> Option<usize> {
@@ -217,8 +220,7 @@ mod tests {
 
     #[test]
     fn tolerates_namespaces_and_attrs() {
-        let xml =
-            r#"<sm:urlset xmlns:sm="x"><sm:url><sm:loc lang="zh">https://a.com/中文</sm:loc></sm:url></sm:urlset>"#;
+        let xml = r#"<sm:urlset xmlns:sm="x"><sm:url><sm:loc lang="zh">https://a.com/中文</sm:loc></sm:url></sm:urlset>"#;
         let s = parse(xml);
         assert_eq!(s.entries.len(), 1);
         assert_eq!(s.entries[0].loc, "https://a.com/中文");

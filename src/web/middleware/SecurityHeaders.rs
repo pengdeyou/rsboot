@@ -183,7 +183,11 @@ mod tests {
             hsts_max_age: 0,
             always: vec![],
         };
-        let out = m.after(&Request::new(Method::Get, "/a"), &ctx(), Response::text("x"));
+        let out = m.after(
+            &Request::new(Method::Get, "/a"),
+            &ctx(),
+            Response::text("x"),
+        );
         assert!(out.headers.get("x-content-type-options").is_none());
     }
 }

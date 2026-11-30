@@ -133,12 +133,7 @@ impl App {
 
         Arc::new(move || {
             let sessions = databases::open(urls.clone())?;
-            let ctx = Context::from_shared(
-                Arc::clone(&slot),
-                sessions,
-                default_db.clone(),
-                env,
-            );
+            let ctx = Context::from_shared(Arc::clone(&slot), sessions, default_db.clone(), env);
             // 每个 worker 的 Context 里放同一个状态句柄：
             // handler 读到的 Draining/Closing 就是主线程此刻的真实状态。
             ctx.insert_state(status.clone());
@@ -186,11 +181,7 @@ impl App {
     /// 跛鸭期。prod 默认 5 秒：K8s 删 Pod 时从 endpoints 摘掉到真正断流
     /// 有个滞后，立刻停 accept 会把正在被派过来的请求打空。
     fn drain_from_config(&self) -> Result<std::time::Duration> {
-        let secs = self
-            .ctx
-            .config()
-            .get_int("http.drain_secs")?
-            .unwrap_or(0);
+        let secs = self.ctx.config().get_int("http.drain_secs")?.unwrap_or(0);
         if secs < 0 {
             return Err(Error::Config(format!(
                 "`http.drain_secs` 不能是负数，当前 {secs}"

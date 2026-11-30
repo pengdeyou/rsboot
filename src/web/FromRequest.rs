@@ -9,6 +9,11 @@
 //! 因为失败的语义差别很大：缺字段是 422，缺令牌是 **401**（不是 422）。
 //! 混成一个错误类型，客户端就得猜。`ApiError` 里带 `status`，这一步不容妥协。
 
+use serde::de::DeserializeOwned;
+
+use crate::web::error::ApiError;
+use crate::web::request::Request;
+
 #[path = "Path.rs"]
 pub mod path;
 pub use path::Path;
@@ -21,12 +26,6 @@ pub use bearer::Bearer;
 #[path = "ApiKey.rs"]
 pub mod api_key;
 pub use api_key::ApiKey;
-
-use serde::de::DeserializeOwned;
-
-use crate::web::error::ApiError;
-
-use crate::web::request::Request;
 
 pub trait FromRequest: Sized {
     // `ApiError` 有 144 字节，clippy 建议装箱。这里不装：错误路径本就冷，

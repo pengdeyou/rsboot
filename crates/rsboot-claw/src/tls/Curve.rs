@@ -1,4 +1,3 @@
-
 //! ECDSA 验签，覆盖 NIST P-256 与 P-384。
 //!
 //! 曲线运算借 `bignum::Mont`：域元素一律存在 Montgomery 域里（加减是线性的
@@ -10,13 +9,13 @@
 //! 里的绝大部分。改成 `Mont::mul_into` 写栈上缓冲后，验签从 3.2 ms 降到
 //! 0.87 ms。
 
-#[path = "Params.rs"]
-pub mod params;
-pub use params::Params;
-
 use super::bignum::{self, Mont};
 
 use core::cmp::Ordering;
+
+#[path = "Params.rs"]
+pub mod params;
+pub use params::Params;
 
 /// 坐标/域元素的最大 limb 数（P-384 用 6，P-256 用 4）。
 const MAXL: usize = 8;
@@ -134,7 +133,8 @@ impl Curve {
 
     fn mul_p(&self, a: &F, b: &F) -> F {
         let mut o = [0u64; MAXL];
-        self.fp.mul_into(&a[..self.k], &b[..self.k], &mut o[..self.k]);
+        self.fp
+            .mul_into(&a[..self.k], &b[..self.k], &mut o[..self.k]);
         o
     }
 
@@ -144,13 +144,15 @@ impl Curve {
 
     fn add_p(&self, a: &F, b: &F) -> F {
         let mut o = [0u64; MAXL];
-        self.fp.add_into(&a[..self.k], &b[..self.k], &mut o[..self.k]);
+        self.fp
+            .add_into(&a[..self.k], &b[..self.k], &mut o[..self.k]);
         o
     }
 
     fn sub_p(&self, a: &F, b: &F) -> F {
         let mut o = [0u64; MAXL];
-        self.fp.sub_into(&a[..self.k], &b[..self.k], &mut o[..self.k]);
+        self.fp
+            .sub_into(&a[..self.k], &b[..self.k], &mut o[..self.k]);
         o
     }
 
@@ -201,7 +203,11 @@ impl Curve {
             let eight_g2 = self.mul_p(&self.tm8, &g2);
             self.sub_p(&a, &eight_g2)
         };
-        Point { x: x3, y: y3, z: z3 }
+        Point {
+            x: x3,
+            y: y3,
+            z: z3,
+        }
     }
 
     fn add(&self, p1: &Point, p2: &Point) -> Point {
@@ -252,7 +258,11 @@ impl Curve {
             let t = self.sub_p(&t, &z2z2);
             self.mul_p(&t, &h)
         };
-        Point { x: x3, y: y3, z: z3 }
+        Point {
+            x: x3,
+            y: y3,
+            z: z3,
+        }
     }
 
     fn infinity(&self) -> Point {
@@ -342,11 +352,7 @@ impl Curve {
         let three_x = self.mul_p(&self.tm3, &x);
         let rhs = self.add_p(&self.sub_p(&x3, &three_x), &self.tb);
         if self.equal_mont(&lhs, &rhs) {
-            Some(Point {
-                x,
-                y,
-                z: self.tm1,
-            })
+            Some(Point { x, y, z: self.tm1 })
         } else {
             None
         }

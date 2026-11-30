@@ -35,9 +35,7 @@ impl Url {
             return None;
         }
         // authority 到第一个 `/` / `?` / `#` 为止
-        let end = rest
-            .find(['/', '?', '#'])
-            .unwrap_or(rest.len());
+        let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
         let authority = &rest[..end];
         let tail = &rest[end..];
         if authority.is_empty() {
@@ -66,7 +64,14 @@ impl Url {
         let lower = href.to_ascii_lowercase();
         // 这些不是"页面"，跟着它们爬只会浪费时间
         for bad in [
-            "javascript:", "mailto:", "tel:", "data:", "ftp:", "file:", "about:", "blob:",
+            "javascript:",
+            "mailto:",
+            "tel:",
+            "data:",
+            "ftp:",
+            "file:",
+            "about:",
+            "blob:",
         ] {
             if lower.starts_with(bad) {
                 return None;

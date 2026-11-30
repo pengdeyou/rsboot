@@ -38,7 +38,10 @@ fn request(addr: &str, raw: &str) -> String {
     s.write_all(raw.as_bytes()).unwrap();
     let mut buf = Vec::new();
     if let Err(e) = s.read_to_end(&mut buf) {
-        panic!("读响应失败：{e}；已收到 {:?}", String::from_utf8_lossy(&buf));
+        panic!(
+            "读响应失败：{e}；已收到 {:?}",
+            String::from_utf8_lossy(&buf)
+        );
     }
     String::from_utf8(buf).unwrap()
 }
@@ -49,10 +52,7 @@ fn serve_once(router: Router) -> String {
     let s2 = Arc::clone(&stop);
     let a2 = addr.clone();
     std::thread::spawn(move || {
-        let mut app = App::builder()
-            .config(Config::new())
-            .build()
-            .unwrap();
+        let mut app = App::builder().config(Config::new()).build().unwrap();
         app.serve_with(&a2, router, s2).unwrap();
     });
     addr
@@ -106,7 +106,10 @@ fn head_of_a_stream_sends_no_body() {
         .unwrap();
 
     let addr = serve_once(router);
-    let raw = request(&addr, "HEAD /s HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+    let raw = request(
+        &addr,
+        "HEAD /s HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+    );
     // HEAD 的 body 段必须是空的；闭包也不该被执行（否则是一次白算）。
     let body = &raw[raw.find("\r\n\r\n").unwrap() + 4..];
     assert_eq!(body, "", "HEAD 不该有 body：{raw:?}");
@@ -141,7 +144,10 @@ fn sse_like_stream_reaches_the_client_in_order() {
         .unwrap();
 
     let addr = serve_once(router);
-    let raw = request(&addr, "GET /events HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+    let raw = request(
+        &addr,
+        "GET /events HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n",
+    );
     let lower = raw.to_lowercase();
     assert!(lower.contains("text/event-stream"), "{raw}");
     assert!(lower.contains("transfer-encoding: chunked"), "{raw}");

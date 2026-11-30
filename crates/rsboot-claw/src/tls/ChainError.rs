@@ -107,7 +107,12 @@ pub fn now_secs() -> i64 {
 /// `inters` 是服务端发来的中间证书（顺序随意，靠 issuer/subject 自己配对），
 /// `roots` 是信任锚。链必须真正走到 `roots` 里的某一张，且最后一张必须是
 /// 自签的（防止同名不同体的伪造）。
-pub fn verify(leaf: &Cert, inters: &[Cert], roots: &[Cert], host: &str) -> core::result::Result<(), ChainError> {
+pub fn verify(
+    leaf: &Cert,
+    inters: &[Cert],
+    roots: &[Cert],
+    host: &str,
+) -> core::result::Result<(), ChainError> {
     verify_at(leaf, inters, roots, host, now_secs())
 }
 

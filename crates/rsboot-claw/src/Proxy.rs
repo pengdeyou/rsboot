@@ -36,11 +36,7 @@ impl Proxy {
             return None;
         }
         let auth = userinfo.map(|u| format!("Basic {}", base64(u.as_bytes())));
-        Some(Self {
-            host,
-            port,
-            auth,
-        })
+        Some(Self { host, port, auth })
     }
 
     pub fn addr(&self) -> String {

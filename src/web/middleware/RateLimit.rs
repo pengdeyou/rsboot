@@ -90,9 +90,8 @@ impl RateLimit {
         let burst = config
             .get("http.rate.burst")
             .map(|s| {
-                s.parse::<f64>().map_err(|_| {
-                    Error::Config(format!("`http.rate.burst` 必须是数字，当前 `{s}`"))
-                })
+                s.parse::<f64>()
+                    .map_err(|_| Error::Config(format!("`http.rate.burst` 必须是数字，当前 `{s}`")))
             })
             .transpose()?
             .unwrap_or(rate);
@@ -177,12 +176,10 @@ impl Middleware for RateLimit {
             drop(map);
             let mut resp = Response::new(Status(429));
             resp.headers.insert("retry-after", &retry.to_string());
-            resp.headers.insert("content-type", "application/json; charset=utf-8");
-            resp.body = format!(
-                "{{\"detail\":\"请求过于频繁，请 {} 秒后重试\"}}",
-                retry
-            )
-            .into_bytes();
+            resp.headers
+                .insert("content-type", "application/json; charset=utf-8");
+            resp.body =
+                format!("{{\"detail\":\"请求过于频繁，请 {} 秒后重试\"}}", retry).into_bytes();
             return Some(resp);
         }
         bucket.tokens -= 1.0;
@@ -246,7 +243,10 @@ mod tests {
     fn bad_config_is_refused() {
         let mut c = Config::new();
         c = c.set("http.rate.rate", "0");
-        assert!(RateLimit::from_config(&c).unwrap_err().to_string().contains("大于 0"));
+        assert!(RateLimit::from_config(&c)
+            .unwrap_err()
+            .to_string()
+            .contains("大于 0"));
     }
 
     #[test]

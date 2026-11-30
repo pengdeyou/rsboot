@@ -31,13 +31,9 @@ fn add(o: &mut Fe, a: &Fe, b: &Fe) {
 
 /// `o = a - b`，借位时补 2p（`2^51 − 19` 与 `2^51 − 1` 的两倍），把值拉回非负。
 fn sub(o: &mut Fe, a: &Fe, b: &Fe) {
-    o[0] = a[0]
-        .wrapping_add(0x000f_ffff_ffff_ffda)
-        .wrapping_sub(b[0]);
+    o[0] = a[0].wrapping_add(0x000f_ffff_ffff_ffda).wrapping_sub(b[0]);
     for i in 1..5 {
-        o[i] = a[i]
-            .wrapping_add(0x000f_ffff_ffff_fffe)
-            .wrapping_sub(b[i]);
+        o[i] = a[i].wrapping_add(0x000f_ffff_ffff_fffe).wrapping_sub(b[i]);
     }
 }
 

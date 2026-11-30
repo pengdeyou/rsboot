@@ -335,19 +335,16 @@ impl OpenApi {
         m.insert(code, ok);
 
         // 校验失败是每个带参数的接口都会发生的，自动补上
-        let needs_422 = d.params.iter().any(|p| !p.location.eq_ignore_ascii_case("path"))
+        let needs_422 = d
+            .params
+            .iter()
+            .any(|p| !p.location.eq_ignore_ascii_case("path"))
             || d.request.is_some();
         if needs_422 {
-            m.insert(
-                "422".into(),
-                json!({ "description": "参数校验失败" }),
-            );
+            m.insert("422".into(), json!({ "description": "参数校验失败" }));
         }
         for (c, desc) in &d.errors {
-            m.insert(
-                c.to_string(),
-                json!({ "description": desc }),
-            );
+            m.insert(c.to_string(), json!({ "description": desc }));
         }
         Value::Object(m)
     }
@@ -368,7 +365,9 @@ pub fn attach(router: Router, spec: OpenApi) -> Router {
     if !router.contains(Method::Get, "/openapi.json") {
         let b = Arc::clone(&bytes);
         router = router
-            .get("/openapi.json", move |_, _| Response::json_with(&b, Status::OK))
+            .get("/openapi.json", move |_, _| {
+                Response::json_with(&b, Status::OK)
+            })
             .expect("内置路由 /openapi.json 注册失败（路径是字面量，不应发生）");
     }
     if !router.contains(Method::Get, "/docs") {
@@ -430,10 +429,7 @@ mod tests {
         let c = ctx();
         let mut req = Request::new(method, path);
         let resp = router.handle(&mut req, &c);
-        (
-            resp.status,
-            String::from_utf8_lossy(&resp.body).to_string(),
-        )
+        (resp.status, String::from_utf8_lossy(&resp.body).to_string())
     }
 
     #[derive(schemars::JsonSchema)]
@@ -446,7 +442,10 @@ mod tests {
     #[test]
     fn schema_has_no_schema_key() {
         let s = schema_of::<Payload>();
-        assert!(s.get("$schema").is_none(), "内联 schema 不该带 $schema：{s}");
+        assert!(
+            s.get("$schema").is_none(),
+            "内联 schema 不该带 $schema：{s}"
+        );
         assert!(s.get("properties").is_some());
     }
 
@@ -459,7 +458,10 @@ mod tests {
             .unwrap();
         let doc = OpenApi::new("t", "1").document(&router);
         let paths = doc["paths"].as_object().unwrap();
-        assert!(paths.contains_key("/undocumented"), "没写文档的路由也要出现在 paths 里");
+        assert!(
+            paths.contains_key("/undocumented"),
+            "没写文档的路由也要出现在 paths 里"
+        );
         assert!(paths.contains_key("/users/{id}"));
         assert_eq!(doc["openapi"], "3.1.0");
     }
@@ -500,7 +502,10 @@ mod tests {
 
         let post = &d["paths"]["/users"]["post"];
         assert_eq!(post["responses"]["201"]["description"], "成功");
-        assert!(post["responses"]["422"]["description"].is_string(), "有请求体就必须补 422");
+        assert!(
+            post["responses"]["422"]["description"].is_string(),
+            "有请求体就必须补 422"
+        );
         assert!(post["requestBody"]["content"]["application/json"]["schema"]
             .get("$schema")
             .is_none());

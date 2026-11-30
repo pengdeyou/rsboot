@@ -22,31 +22,22 @@
 //! `GET` 自动带 `HEAD`（body 丢弃），`OPTIONS` 自动回 `204 + Allow`。
 //! 这两件是 HTTP 规范要求的，让使用者手写只会漏。
 
-#[path = "Route.rs"]
-pub mod route;
-pub use route::Route;
-
 use std::collections::HashMap;
 
 use crate::error::{Error, Result};
-
 use crate::runtime::context::Context;
-
-use crate::web::error::ApiError;
-
 use crate::web::envelope::{self};
-
+use crate::web::error::ApiError;
 use crate::web::exception;
-
-use crate::web::middleware::Middleware;
-
 use crate::web::http::{Method, Status};
-
+use crate::web::middleware::Middleware;
 use crate::web::path::PathTemplate;
-
 use crate::web::request::Request;
-
 use crate::web::response::{IntoResponse, Response};
+
+#[path = "Route.rs"]
+pub mod route;
+pub use route::Route;
 
 /// handler 必须 `Send + Sync`：它会在多个 worker 线程里被调用。
 /// 这条约束会传导到闭包捕获的类型——捕获一个 `Rc` 或 `RefCell` 就编译不过，
@@ -195,10 +186,8 @@ impl Router {
                 template.raw
             )));
         }
-        let segs: Vec<Option<String>> = template
-            .segments()
-            .map(|s| s.map(str::to_string))
-            .collect();
+        let segs: Vec<Option<String>> =
+            template.segments().map(|s| s.map(str::to_string)).collect();
         let idx = self.routes.len();
         // 快表的键必须在 `template` 被移动进 `Route` 之前取出来。
         // 只有纯字面量路径才进快表：带参数的必须留给前缀树。
@@ -313,7 +302,9 @@ impl Router {
 
     /// 已注册的路由（OpenAPI 生成用，按注册顺序）。
     pub fn list(&self) -> impl Iterator<Item = (&Method, &str)> {
-        self.routes.iter().map(|r| (&r.method, r.template.raw.as_str()))
+        self.routes
+            .iter()
+            .map(|r| (&r.method, r.template.raw.as_str()))
     }
 
     /// 带描述的路由视图。
@@ -444,14 +435,19 @@ impl Router {
 
         let mut allowed: Vec<Method> = Vec::new();
         let mut hit: Option<Response> = None;
-        Node::visit(&self.tree, trimmed, &mut |idxs| {
-            match self.attempt(idxs, req, req.method, ctx, path, &mut allowed) {
-                Some(resp) => {
-                    hit = Some(resp);
-                    true
-                }
-                None => false,
+        Node::visit(&self.tree, trimmed, &mut |idxs| match self.attempt(
+            idxs,
+            req,
+            req.method,
+            ctx,
+            path,
+            &mut allowed,
+        ) {
+            Some(resp) => {
+                hit = Some(resp);
+                true
             }
+            None => false,
         });
         drop(_match);
         if let Some(resp) = hit {
@@ -482,8 +478,12 @@ impl Router {
                 }
             });
         }
-        ApiError::not_found(format!("没有匹配的路由：{} {}", req.method.as_str(), req.path))
-            .to_response()
+        ApiError::not_found(format!(
+            "没有匹配的路由：{} {}",
+            req.method.as_str(),
+            req.path
+        ))
+        .to_response()
     }
 
     /// 同一路径上的几条路由里，挑出这次真正要跑的那条。
@@ -532,9 +532,8 @@ impl Router {
             // panic 之后它的内部状态不可信，继续用等于在赌。
             let trace = req.request_id().map(|s| s.to_string());
             let _user = crate::server::profile::start(crate::server::profile::HL_USER);
-            let outcome = exception::with_trace_owned(trace, || {
-                exception::guard(|| (r.handler)(req, ctx))
-            });
+            let outcome =
+                exception::with_trace_owned(trace, || exception::guard(|| (r.handler)(req, ctx)));
             drop(_user);
             let resp = match outcome {
                 Ok(resp) => resp,
@@ -633,7 +632,10 @@ mod tests {
         let body = String::from_utf8(resp.body).unwrap();
         assert!(body.contains(r#""code":4000"#), "{body}");
         assert!(body.contains("库存不足"), "{body}");
-        assert!(!body.contains(r#""data""#), "没有数据就该省掉这个字段：{body}");
+        assert!(
+            !body.contains(r#""data""#),
+            "没有数据就该省掉这个字段：{body}"
+        );
     }
 
     /// 200 条路由挂在同一前缀下的分派成本。命中最后一个 = 最坏情况。
@@ -664,7 +666,9 @@ mod tests {
         }
         for i in 0..100 {
             r = r
-                .get(&format!("/api/v1/param{i}/{{id}}"), |_, _| Response::text("p"))
+                .get(&format!("/api/v1/param{i}/{{id}}"), |_, _| {
+                    Response::text("p")
+                })
                 .unwrap();
         }
         let c = ctx();
@@ -734,7 +738,10 @@ mod tests {
         assert_eq!(call(&r, Method::Get, "/users/7").body, b"one");
         assert_eq!(call(&r, Method::Get, "/users").body, b"list");
         // 段数不对：`/users` 不该被 `{id}` 接住
-        assert_eq!(call(&r, Method::Get, "/users/7/extra").status, Status::NOT_FOUND);
+        assert_eq!(
+            call(&r, Method::Get, "/users/7/extra").status,
+            Status::NOT_FOUND
+        );
         // 空段是畸形路径，不该被当成参数 ""
         assert_eq!(call(&r, Method::Get, "/users//7").status, Status::NOT_FOUND);
         assert_eq!(call(&r, Method::Get, "/a//b").status, Status::NOT_FOUND);
@@ -851,7 +858,9 @@ mod tests {
 
     #[test]
     fn bad_template_is_rejected_at_registration() {
-        assert!(Router::new().get("no-slash", |_, _| Response::text("x")).is_err());
+        assert!(Router::new()
+            .get("no-slash", |_, _| Response::text("x"))
+            .is_err());
     }
 
     /// 纯字面量路径走快表，但语义必须和树一致：同一路径下字面量优先于参数。

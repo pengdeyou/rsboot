@@ -51,11 +51,7 @@ impl Middleware for Rec {
     }
 }
 
-fn rec(
-    name: &'static str,
-    log: &Arc<Mutex<Vec<String>>>,
-    short: Option<Status>,
-) -> Rec {
+fn rec(name: &'static str, log: &Arc<Mutex<Vec<String>>>, short: Option<Status>) -> Rec {
     Rec {
         name,
         log: Arc::clone(log),
@@ -134,7 +130,12 @@ fn after_also_runs_for_404_and_405() {
 
     assert_eq!(
         log.lock().unwrap().as_slice(),
-        ["before:m:/nope", "after:m:404", "before:m:/x", "after:m:405"]
+        [
+            "before:m:/nope",
+            "after:m:404",
+            "before:m:/x",
+            "after:m:405"
+        ]
     );
 }
 

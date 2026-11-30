@@ -98,9 +98,7 @@ pub(crate) fn spawn_all(
 ) -> Result<Vec<std::thread::JoinHandle<()>>> {
     let mut handles = Vec::with_capacity(shared.workers);
     for i in 0..shared.workers {
-        let rx = receivers[i]
-            .take()
-            .expect("每个 worker 的接收端只取一次");
+        let rx = receivers[i].take().expect("每个 worker 的接收端只取一次");
         let sh = Arc::clone(&shared);
         let my_waker = shared.wakers[i].clone();
         let ready = ready_tx.clone();
@@ -139,14 +137,16 @@ fn main_loop(
 
     // 接上协程调度器：这个 worker 线程从此可以在 I/O 等待处让出。
     // 定时器线程只有一个（进程级），`start_timer` 内部做了幂等。
-    mn::sched::init(Arc::clone(&sh.rt), id, mn::sched::Shared::new(my_waker.clone()));
+    mn::sched::init(
+        Arc::clone(&sh.rt),
+        id,
+        mn::sched::Shared::new(my_waker.clone()),
+    );
     // 处理完、仍可 keep-alive 的连接由协程投回这里，主循环统一收回
     let rets: std::rc::Rc<std::cell::RefCell<Vec<Conn>>> =
         std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     // 任一来源要求关闭都算：外部编排，或 drain 期满的内部关闭
-    let should_stop = || {
-        sh.shutdown.load(Ordering::Relaxed) || sh.closing.load(Ordering::Relaxed)
-    };
+    let should_stop = || sh.shutdown.load(Ordering::Relaxed) || sh.closing.load(Ordering::Relaxed);
 
     let mut conns: Vec<Conn> = Vec::new();
     // 常驻的 poll 集合：fd 数组与就绪缓冲只分配一次
@@ -331,10 +331,7 @@ fn maybe_rebalance(
         // 先入队后唤醒，和 accept 路径同一个顺序约束
         sh.wakers[target].notify();
         // 记一笔"我欠对方"，避免下一轮又立刻判定自己超载
-        sh.served[id].store(
-            sh.served[id].load(Ordering::Relaxed) / 2,
-            Ordering::Relaxed,
-        );
+        sh.served[id].store(sh.served[id].load(Ordering::Relaxed) / 2, Ordering::Relaxed);
     }
 }
 
@@ -380,9 +377,8 @@ fn service_ready(
             let lim = sh.limits;
             let rets2 = std::rc::Rc::clone(rets);
             mn::sched::spawn(move || {
-                let stop_fn = || {
-                    sh2.shutdown.load(Ordering::Relaxed) || sh2.closing.load(Ordering::Relaxed)
-                };
+                let stop_fn =
+                    || sh2.shutdown.load(Ordering::Relaxed) || sh2.closing.load(Ordering::Relaxed);
                 // 每处理一个请求就交回队列：这是**刻意**的。试过在协程里连跑
                 // 8 个请求，吞吐掉 12%——单连接占住 worker 期间，别的就绪连接
                 // 只能等。

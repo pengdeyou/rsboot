@@ -4,9 +4,7 @@
 use rsboot::server::conn::Limits;
 use rsboot::web::response::Response;
 use rsboot::web::route::Router;
-use rsboot::{
-    Config, ConnLimits, Context, Environment, Error, Server,
-};
+use rsboot::{Config, ConnLimits, Context, Environment, Error, Server};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -57,10 +55,8 @@ fn start(
 fn roundtrip(addr: SocketAddr, path: &str) -> String {
     let mut s = TcpStream::connect(addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    s.write_all(
-        format!("GET {path} HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n").as_bytes(),
-    )
-    .unwrap();
+    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n").as_bytes())
+        .unwrap();
     let mut buf = Vec::new();
     let _ = s.read_to_end(&mut buf);
     String::from_utf8(buf).unwrap()

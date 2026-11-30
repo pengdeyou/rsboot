@@ -18,11 +18,11 @@
 //! 用户写 `"?page=*"` 想要的是"所有分页"，引擎读成"任意字符 + page=…"，
 //! 静默不匹配。URL 里 `?` 是查询分隔符，不能兼作通配符——删掉。
 
+use crate::url::Url;
+
 #[path = "Pattern.rs"]
 pub mod pattern;
 pub use pattern::Pattern;
-
-use crate::url::Url;
 
 /// 一组 allow / deny 规则。默认（空）放过一切。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

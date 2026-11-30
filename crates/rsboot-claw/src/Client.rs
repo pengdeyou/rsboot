@@ -96,9 +96,8 @@ impl Client {
                 if let Some(loc) = resp.header("location") {
                     // 3xx 的 body 没用，也不再复用这条连接（不少服务端在 3xx 后关连接）
                     self.drop_pool(&cur);
-                    let next = Url::resolve(&cur, loc).ok_or_else(|| {
-                        Error::Protocol(format!("bad location: {loc}"))
-                    })?;
+                    let next = Url::resolve(&cur, loc)
+                        .ok_or_else(|| Error::Protocol(format!("bad location: {loc}")))?;
                     cur = next;
                     continue;
                 }
@@ -211,8 +210,7 @@ impl Client {
     pub(crate) fn upgrade(&mut self, s: TcpStream, url: &Url) -> Result<BufReader<Conn>> {
         if url.scheme == "https" {
             if self.roots.is_none() {
-                let r = crate::tls::x509::system_roots()
-                    .map_err(|e| Error::Tls(e.to_string()))?;
+                let r = crate::tls::x509::system_roots().map_err(|e| Error::Tls(e.to_string()))?;
                 self.roots = Some(r);
             }
             // 借用冲突：先把根取出来，握手完放回（失败时也放回）
@@ -272,7 +270,12 @@ impl Client {
         } else {
             match &self.jar {
                 Some(j) => j
-                    .header_for(&url.host, &url.path, url.scheme == "https", SystemTime::now())
+                    .header_for(
+                        &url.host,
+                        &url.path,
+                        url.scheme == "https",
+                        SystemTime::now(),
+                    )
                     .map(|c| format!("Cookie: {c}\r\n"))
                     .unwrap_or_default(),
                 None => String::new(),
@@ -310,7 +313,8 @@ impl Client {
         let chunked = header_of(&headers, "transfer-encoding")
             .map(|v| v.to_ascii_lowercase().contains("chunked"))
             .unwrap_or(false);
-        let len = header_of(&headers, "content-length").and_then(|v| v.trim().parse::<usize>().ok());
+        let len =
+            header_of(&headers, "content-length").and_then(|v| v.trim().parse::<usize>().ok());
 
         let body = if chunked {
             read_chunked(reader, self.max_body)?

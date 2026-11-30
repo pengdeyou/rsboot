@@ -16,7 +16,9 @@ use rsboot::web::response::Response;
 use rsboot::web::route::Router;
 use rsboot::App;
 
-use rsboot_claw::{follow_internal, CollectSink, Crawler, RetryPolicy, RotateUserAgent, StaticHeaders};
+use rsboot_claw::{
+    follow_internal, CollectSink, Crawler, RetryPolicy, RotateUserAgent, StaticHeaders,
+};
 
 #[test]
 fn retry_policy_recovers_from_5xx() {
@@ -102,10 +104,7 @@ fn middleware_headers_reach_the_server_and_ua_rotates() {
         .max_depth(1)
         .workers(1) // 单 worker：轮转顺序才是确定的
         .middleware(Arc::new(RotateUserAgent::new(["claw-a", "claw-b"])))
-        .middleware(Arc::new(StaticHeaders::new([(
-            "Accept-Language",
-            "zh-CN",
-        )])))
+        .middleware(Arc::new(StaticHeaders::new([("Accept-Language", "zh-CN")])))
         .run(follow_internal);
     stop.store(true, Ordering::Relaxed);
 
@@ -237,7 +236,10 @@ fn crawls_a_real_rsboot_site() {
     assert_eq!(stats.skipped_robots, 1, "robots 应该挡住 /private/x");
     // /  /a  /b  /c；/v2 没有任何页链到它，所以不该被爬
     assert_eq!(stats.pages, 4, "{stats:?}");
-    assert!(stats.duplicates >= 2, "重复的 /a 和绕回首页的 / 都该被判重：{stats:?}");
+    assert!(
+        stats.duplicates >= 2,
+        "重复的 /a 和绕回首页的 / 都该被判重：{stats:?}"
+    );
     assert!(stats.bytes > 0);
     assert!(stats.pages_per_sec > 0.0);
 }
@@ -252,8 +254,13 @@ fn collects_metadata_and_text() {
         .max_depth(2) // /c 是第二跳，必须给到 2 层
         .workers(2)
         .run(|page| {
-            titles.lock().unwrap().push((page.url.path.clone(), page.title.clone()));
-            text.lock().unwrap().push((page.url.path.clone(), page.text().to_string()));
+            titles
+                .lock()
+                .unwrap()
+                .push((page.url.path.clone(), page.title.clone()));
+            text.lock()
+                .unwrap()
+                .push((page.url.path.clone(), page.text().to_string()));
             follow_internal(page)
         });
     stop.store(true, Ordering::Relaxed);
@@ -277,7 +284,9 @@ fn follows_redirect_to_final_url() {
         .max_depth(0)
         .workers(1)
         .run(|page| {
-            seen.lock().unwrap().push((page.status, page.url.path.clone()));
+            seen.lock()
+                .unwrap()
+                .push((page.status, page.url.path.clone()));
             Vec::new()
         });
     stop.store(true, Ordering::Relaxed);
@@ -381,7 +390,10 @@ fn checkpoint_resumes_after_interruption() {
     assert_eq!(third.errors, 0);
 
     let wal_text = std::fs::read_to_string(&wal).unwrap();
-    assert!(wal_text.lines().any(|l| l.starts_with("+ ")), "WAL 里要能直接看到进度");
+    assert!(
+        wal_text.lines().any(|l| l.starts_with("+ ")),
+        "WAL 里要能直接看到进度"
+    );
     let _ = std::fs::remove_dir_all(&dir);
     stop.store(true, Ordering::Relaxed);
 }
@@ -491,7 +503,9 @@ fn duplicate_content_is_skipped_but_links_still_followed() {
             ))
         })
         .unwrap()
-        .get("/other", |_, _| Response::html("<html><body>别的正文</body></html>"))
+        .get("/other", |_, _| {
+            Response::html("<html><body>别的正文</body></html>")
+        })
         .unwrap()
         .get("/deep/{n}", |req, _| {
             let n = req.param("n").unwrap_or("0").to_string();
@@ -589,7 +603,9 @@ fn deny_rules_stop_links_before_they_are_fetched() {
             Response::html(format!("<html><body>keep{n}</body></html>"))
         })
         .unwrap()
-        .get("/drop", |_, _| Response::html("<html><body>drop</body></html>"))
+        .get("/drop", |_, _| {
+            Response::html("<html><body>drop</body></html>")
+        })
         .unwrap()
         .get("/files/{name}", move |_, _| {
             h.fetch_add(1, Ordering::SeqCst);
@@ -621,7 +637,9 @@ fn session_cookie_is_carried_between_requests() {
     let authed: Arc<AtomicUsize> = Arc::new(AtomicUsize::new(0));
     let a = authed.clone();
     let router = Router::new()
-        .get("/", |_, _| Response::html(r#"<html><body><a href="/login">go</a></body></html>"#))
+        .get("/", |_, _| {
+            Response::html(r#"<html><body><a href="/login">go</a></body></html>"#)
+        })
         .unwrap()
         .get("/login", |_, _| {
             Response::html(r#"<html><body><a href="/private">p</a></body></html>"#)

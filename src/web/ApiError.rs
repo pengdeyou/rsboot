@@ -205,7 +205,9 @@ impl std::error::Error for ApiError {}
 impl From<crate::error::Error> for ApiError {
     fn from(e: crate::error::Error) -> Self {
         match e {
-            crate::error::Error::Driver(d) => ApiError::internal(format!("{:?}: {}", d.kind, d.message)),
+            crate::error::Error::Driver(d) => {
+                ApiError::internal(format!("{:?}: {}", d.kind, d.message))
+            }
             other => ApiError::internal(other),
         }
     }
@@ -224,8 +226,7 @@ mod tests {
     #[test]
     fn validation_shape_matches_fastapi() {
         let e = ApiError::validation("value", "query", "limit", "不是整数");
-        let body: serde_json::Value =
-            serde_json::from_slice(&e.to_response().body).unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&e.to_response().body).unwrap();
         assert_eq!(body["detail"][0]["loc"][0], "query");
         assert_eq!(body["detail"][0]["loc"][1], "limit");
         assert_eq!(body["detail"][0]["type"], "value_error");
@@ -234,8 +235,7 @@ mod tests {
     #[test]
     fn plain_error_has_string_detail() {
         let e = ApiError::not_found("没有这个用户");
-        let body: serde_json::Value =
-            serde_json::from_slice(&e.to_response().body).unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&e.to_response().body).unwrap();
         assert_eq!(body["detail"], "没有这个用户");
         assert_eq!(e.to_response().status, Status::NOT_FOUND);
     }
@@ -243,8 +243,7 @@ mod tests {
     #[test]
     fn internal_error_does_not_leak_details_to_client() {
         let e = ApiError::internal("table users has no column 'nmae'");
-        let body: serde_json::Value =
-            serde_json::from_slice(&e.to_response().body).unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&e.to_response().body).unwrap();
         assert_eq!(body["detail"], "internal server error");
         assert!(
             !serde_json::to_string(&body).unwrap().contains("nmae"),
@@ -257,8 +256,7 @@ mod tests {
     #[test]
     fn request_id_is_exposed_for_internal_errors() {
         let e = ApiError::internal("boom").with_request_id(17);
-        let body: serde_json::Value =
-            serde_json::from_slice(&e.to_response().body).unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&e.to_response().body).unwrap();
         assert_eq!(body["request_id"], 17);
     }
 

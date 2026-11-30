@@ -251,7 +251,10 @@ mod tests {
                 // 改一个字节必须失败
                 let mut bad = ct.clone();
                 bad[0] ^= 0x80;
-                assert!(open(&key, &nonce, &aad, &bad).is_none(), "n={n} aad={aad_len}");
+                assert!(
+                    open(&key, &nonce, &aad, &bad).is_none(),
+                    "n={n} aad={aad_len}"
+                );
             }
         }
     }

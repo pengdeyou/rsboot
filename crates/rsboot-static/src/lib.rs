@@ -26,7 +26,6 @@
 //! 视频就让客户端带 `Range`（`<video>` 会自动带），那条路径只读区间。
 
 #[path = "Date.rs"]
-
 mod date;
 #[path = "Mime.rs"]
 mod mime;
@@ -147,11 +146,15 @@ impl Static {
         if self.max_age == 0 {
             resp.headers.insert("cache-control", "no-cache");
         } else if self.immutable {
-            resp.headers
-                .insert("cache-control", &format!("public, max-age={}, immutable", self.max_age));
+            resp.headers.insert(
+                "cache-control",
+                &format!("public, max-age={}, immutable", self.max_age),
+            );
         } else {
-            resp.headers
-                .insert("cache-control", &format!("public, max-age={}", self.max_age));
+            resp.headers.insert(
+                "cache-control",
+                &format!("public, max-age={}", self.max_age),
+            );
         }
 
         if is_not_modified(req, &etag, mtime) {
@@ -165,7 +168,8 @@ impl Static {
                 resp.headers
                     .insert("content-range", &format!("bytes */{len}"));
                 resp.body = b"range not satisfiable".to_vec();
-                resp.headers.insert("content-type", "text/plain; charset=utf-8");
+                resp.headers
+                    .insert("content-type", "text/plain; charset=utf-8");
                 return resp;
             }
             Some(Spec::Single(start, end)) => {
@@ -175,7 +179,8 @@ impl Static {
                         resp.status = Status(206);
                         resp.headers
                             .insert("content-range", &format!("bytes {start}-{end}/{len}"));
-                        resp.headers.insert("content-type", mime::of(path.to_str().unwrap_or("")));
+                        resp.headers
+                            .insert("content-type", mime::of(path.to_str().unwrap_or("")));
                         resp.body = bytes;
                         resp
                     }
@@ -184,7 +189,8 @@ impl Static {
             }
             None => match std::fs::read(path) {
                 Ok(bytes) => {
-                    resp.headers.insert("content-type", mime::of(path.to_str().unwrap_or("")));
+                    resp.headers
+                        .insert("content-type", mime::of(path.to_str().unwrap_or("")));
                     resp.body = bytes;
                     resp
                 }
@@ -327,7 +333,10 @@ mod tests {
         let r = st.serve(&get("/index.html")).unwrap();
         assert_eq!(r.status, Status::OK);
         assert_eq!(r.body, b"<h1>hi</h1>");
-        assert_eq!(r.headers.get("content-type"), Some("text/html; charset=utf-8"));
+        assert_eq!(
+            r.headers.get("content-type"),
+            Some("text/html; charset=utf-8")
+        );
         let etag = r.headers.get("etag").unwrap().to_string();
         assert!(etag.starts_with("W/\""), "{etag}");
         assert!(r.headers.get("last-modified").is_some());
@@ -384,7 +393,12 @@ mod tests {
         let d = TempDir::new();
         d.write("ok.txt", b"ok");
         let st = Static::dir(&d.0);
-        for p in ["/../etc/passwd", "/%2e%2e/etc/passwd", "/a%2f..%2fb", "/..%2f..%2fetc"] {
+        for p in [
+            "/../etc/passwd",
+            "/%2e%2e/etc/passwd",
+            "/a%2f..%2fb",
+            "/..%2f..%2fetc",
+        ] {
             let r = st.serve(&get(p)).unwrap();
             assert_eq!(r.status, Status(404), "{p}");
         }

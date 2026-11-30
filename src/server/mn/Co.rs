@@ -9,6 +9,11 @@
 //!   保存当前 rsp 到 *from，跳到 to 指向的栈继续跑。
 //!   保存/恢复 callee-saved：rbp rbx r12 r13 r14 r15。
 
+use std::alloc::{alloc, dealloc, Layout};
+use std::arch::global_asm;
+use std::cell::{Cell, RefCell};
+use std::time::Instant;
+
 #[path = "TaskState.rs"]
 pub mod task_state;
 pub use task_state::TaskState;
@@ -18,11 +23,6 @@ pub use task::Task;
 #[path = "TaskPtr.rs"]
 pub mod task_ptr;
 pub use task_ptr::TaskPtr;
-
-use std::alloc::{alloc, dealloc, Layout};
-use std::arch::global_asm;
-use std::cell::{Cell, RefCell};
-use std::time::Instant;
 
 /// 单条协程栈。固定大小便于验证；生产要按 Go 的做法做按需增长。
 pub const STACK_SIZE: usize = 64 * 1024;

@@ -17,13 +17,10 @@ impl App {
         crate::web::exception::install_panic_hook();
         // 热加载先起：迁移/模块启动期间改配置也能被接住
         if let Some(plan) = &self.reload {
-            match crate::config::watcher::Watcher::spawn(self.ctx.config_slot(), plan.to_spec())
-            {
+            match crate::config::watcher::Watcher::spawn(self.ctx.config_slot(), plan.to_spec()) {
                 Ok(w) => self.watcher = Some(w),
                 Err(e) => {
-                    return Err(self.unwind(Error::Lifecycle(format!(
-                        "启动配置热加载失败：{e}"
-                    ))))
+                    return Err(self.unwind(Error::Lifecycle(format!("启动配置热加载失败：{e}"))))
                 }
             }
         }
@@ -108,7 +105,10 @@ mod tests {
             self.name
         }
         fn start(&self, _ctx: &Context) -> Result<()> {
-            self.log.lock().unwrap().push(format!("start:{}", self.name));
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("start:{}", self.name));
             if self.fail_start {
                 return Err(Error::Lifecycle("boom".into()));
             }
@@ -135,8 +135,18 @@ mod tests {
     fn start_then_stop_is_reverse_order() {
         let log = Arc::new(Mutex::new(Vec::new()));
         let app = app_with(vec![
-            Arc::new(Recorder { name: "a", log: Arc::clone(&log), fail_start: false, fail_stop: false }),
-            Arc::new(Recorder { name: "b", log: Arc::clone(&log), fail_start: false, fail_stop: false }),
+            Arc::new(Recorder {
+                name: "a",
+                log: Arc::clone(&log),
+                fail_start: false,
+                fail_stop: false,
+            }),
+            Arc::new(Recorder {
+                name: "b",
+                log: Arc::clone(&log),
+                fail_start: false,
+                fail_stop: false,
+            }),
         ]);
         let mut app = app;
         app.start().unwrap();
@@ -153,14 +163,32 @@ mod tests {
     fn failed_start_rolls_back_started_ones() {
         let log = Arc::new(Mutex::new(Vec::new()));
         let mut app = app_with(vec![
-            Arc::new(Recorder { name: "a", log: Arc::clone(&log), fail_start: false, fail_stop: false }),
-            Arc::new(Recorder { name: "b", log: Arc::clone(&log), fail_start: true, fail_stop: false }),
-            Arc::new(Recorder { name: "c", log: Arc::clone(&log), fail_start: false, fail_stop: false }),
+            Arc::new(Recorder {
+                name: "a",
+                log: Arc::clone(&log),
+                fail_start: false,
+                fail_stop: false,
+            }),
+            Arc::new(Recorder {
+                name: "b",
+                log: Arc::clone(&log),
+                fail_start: true,
+                fail_stop: false,
+            }),
+            Arc::new(Recorder {
+                name: "c",
+                log: Arc::clone(&log),
+                fail_start: false,
+                fail_stop: false,
+            }),
         ]);
         let e = app.start().unwrap_err();
         assert!(e.to_string().contains("模块 `b` 启动失败"), "{e}");
         // a 被启动过就必须被关闭；b 失败没进 started；c 根本没启动
-        assert_eq!(log.lock().unwrap().clone(), ["start:a", "start:b", "stop:a"]);
+        assert_eq!(
+            log.lock().unwrap().clone(),
+            ["start:a", "start:b", "stop:a"]
+        );
         assert!(!app.is_running());
     }
 
@@ -168,15 +196,31 @@ mod tests {
     fn stop_collects_all_errors_instead_of_stopping_early() {
         let log = Arc::new(Mutex::new(Vec::new()));
         let mut app = app_with(vec![
-            Arc::new(Recorder { name: "a", log: Arc::clone(&log), fail_start: false, fail_stop: true }),
-            Arc::new(Recorder { name: "b", log: Arc::clone(&log), fail_start: false, fail_stop: true }),
+            Arc::new(Recorder {
+                name: "a",
+                log: Arc::clone(&log),
+                fail_start: false,
+                fail_stop: true,
+            }),
+            Arc::new(Recorder {
+                name: "b",
+                log: Arc::clone(&log),
+                fail_start: false,
+                fail_stop: true,
+            }),
         ]);
         app.start().unwrap();
         let e = app.stop().unwrap_err();
         let msg = e.to_string();
         assert!(msg.contains("`b`"), "必须报出 b：{msg}");
-        assert!(msg.contains("`a`"), "也必须报出 a（不能因 b 失败就跳过）：{msg}");
-        assert_eq!(log.lock().unwrap().clone(), ["start:a", "start:b", "stop:b", "stop:a"]);
+        assert!(
+            msg.contains("`a`"),
+            "也必须报出 a（不能因 b 失败就跳过）：{msg}"
+        );
+        assert_eq!(
+            log.lock().unwrap().clone(),
+            ["start:a", "start:b", "stop:b", "stop:a"]
+        );
     }
 
     #[test]
@@ -192,7 +236,11 @@ mod tests {
             .run_until(|_| Err(Error::Lifecycle("业务炸了".into())))
             .unwrap_err();
         assert!(e.to_string().contains("业务炸了"), "{e}");
-        assert_eq!(log.lock().unwrap().clone(), ["start:a", "stop:a"], "出错也要关闭");
+        assert_eq!(
+            log.lock().unwrap().clone(),
+            ["start:a", "stop:a"],
+            "出错也要关闭"
+        );
         assert!(!app.is_running());
     }
 

@@ -9,11 +9,11 @@
 //! 2. 方法是幂等的吗？GET/HEAD/PUT/DELETE/OPTIONS/TRACE → 可以重试。
 //! 3. 失败值不值得重试？5xx 与传输层错误值得，4xx 不值得（重试 400 只会再来一个 400）。
 
+use std::time::Duration;
+
 #[path = "RetryReason.rs"]
 pub mod retry_reason;
 pub use retry_reason::RetryReason;
-
-use std::time::Duration;
 
 #[derive(Debug)]
 pub struct RetryPolicy {

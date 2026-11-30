@@ -98,7 +98,6 @@
 //! 的代价是 XSS，忘记写 `|raw` 的代价只是看到一个 `&lt;div&gt;`。
 
 #[path = "Stmt.rs"]
-
 mod parse;
 #[path = "Rt.rs"]
 mod render;
@@ -108,7 +107,6 @@ mod store;
 pub use parse::SyntaxError;
 pub use render::escape_html;
 pub use store::now_secs;
-
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -376,8 +374,10 @@ impl Engine {
 
     pub(crate) fn record_render(&self, cost: Duration) {
         self.render_calls.fetch_add(1, Ordering::Relaxed);
-        self.render_nanos
-            .fetch_add(cost.as_nanos().min(u64::MAX as u128) as u64, Ordering::Relaxed);
+        self.render_nanos.fetch_add(
+            cost.as_nanos().min(u64::MAX as u128) as u64,
+            Ordering::Relaxed,
+        );
     }
 
     pub(crate) fn clear_frags(&self) {
@@ -463,10 +463,7 @@ impl Engine {
                 self.maybe_reload(h);
             }
         }
-        self.store
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.store.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     fn maybe_reload(&self, h: &Hot) {
@@ -497,8 +494,7 @@ impl Engine {
             }
             Err(e) => {
                 // 旧快照继续服务：一个模板写错不该让线上 500 一片
-                *self.reload_error.lock().unwrap_or_else(|e| e.into_inner()) =
-                    Some(e.to_string());
+                *self.reload_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(e.to_string());
             }
         }
     }
@@ -703,7 +699,10 @@ pub fn request_context(req: &rsboot::web::Request<'_>) -> Value {
     if req
         .headers
         .get("content-type")
-        .map(|v| v.to_ascii_lowercase().starts_with("application/x-www-form-urlencoded"))
+        .map(|v| {
+            v.to_ascii_lowercase()
+                .starts_with("application/x-www-form-urlencoded")
+        })
         .unwrap_or(false)
     {
         let body = String::from_utf8_lossy(&req.body);
@@ -746,7 +745,11 @@ pub fn request_context(req: &rsboot::web::Request<'_>) -> Value {
         let mut key = String::with_capacity(name.len() + 5);
         key.push_str("HTTP_");
         for c in name.chars() {
-            key.push(if c == '-' { '_' } else { c.to_ascii_uppercase() });
+            key.push(if c == '-' {
+                '_'
+            } else {
+                c.to_ascii_uppercase()
+            });
         }
         if !server.contains_key(&key) {
             server.insert(key, Value::String(val.to_string()));
@@ -1204,9 +1207,7 @@ mod tests {
 
     #[test]
     fn raw_and_escape_are_not_doubly_escaped() {
-        let e = engine()
-            .add("a", "{$x|raw}|{$y|escape}|{$z}")
-            .unwrap();
+        let e = engine().add("a", "{$x|raw}|{$y|escape}|{$z}").unwrap();
         let out = e
             .render("a", &json!({"x": "<b>", "y": "<b>", "z": "<b>"}))
             .unwrap();
@@ -1221,7 +1222,10 @@ mod tests {
                 "{if $n > 10}big{elseif $n == 10}ten{else}small{/if}|{if $ok and not $off}ok{/if}",
             )
             .unwrap();
-        assert_eq!(e.render("a", &json!({"n": 11, "ok": true})).unwrap(), "big|ok");
+        assert_eq!(
+            e.render("a", &json!({"n": 11, "ok": true})).unwrap(),
+            "big|ok"
+        );
         assert_eq!(e.render("a", &json!({"n": 10})).unwrap(), "ten|");
         assert_eq!(e.render("a", &json!({"n": 3})).unwrap(), "small|");
     }
@@ -1299,7 +1303,10 @@ mod tests {
     fn custom_function() {
         let e = engine()
             .func("url", |args| {
-                let p = args.iter().find(|(k, _)| *k == "path").map(|(_, v)| v.clone());
+                let p = args
+                    .iter()
+                    .find(|(k, _)| *k == "path")
+                    .map(|(_, v)| v.clone());
                 Ok(match p {
                     Some(Value::String(s)) => json!(format!("/app{s}")),
                     _ => json!("/app"),
@@ -1316,9 +1323,17 @@ mod tests {
     #[test]
     fn unknown_function_and_modifier_are_errors() {
         let e = engine().add("a", "{nope}").unwrap();
-        assert!(e.render("a", &json!({})).unwrap_err().msg.contains("没有注册函数"));
+        assert!(e
+            .render("a", &json!({}))
+            .unwrap_err()
+            .msg
+            .contains("没有注册函数"));
         let e = engine().add("b", "{$x|nope}").unwrap();
-        assert!(e.render("b", &json!({"x": 1})).unwrap_err().msg.contains("修饰符"));
+        assert!(e
+            .render("b", &json!({"x": 1}))
+            .unwrap_err()
+            .msg
+            .contains("修饰符"));
     }
 
     #[test]
@@ -1421,13 +1436,19 @@ mod tests {
 
     #[test]
     fn for_loop_steps_and_handles_else() {
-        let e = engine().add("a", "{for $i=1 to 5 step 2}{$i},{/for}").unwrap();
+        let e = engine()
+            .add("a", "{for $i=1 to 5 step 2}{$i},{/for}")
+            .unwrap();
         assert_eq!(e.render("a", &json!({})).unwrap(), "1,3,5,");
         // 倒着数要显式 `step -1`
-        let e = engine().add("b", "{for $i=3 to 1 step -1}{$i}{forelse}none{/for}").unwrap();
+        let e = engine()
+            .add("b", "{for $i=3 to 1 step -1}{$i}{forelse}none{/for}")
+            .unwrap();
         assert_eq!(e.render("b", &json!({})).unwrap(), "321");
         // 不写 step 时方向不自动反转：起点大于终点就是一次都不跑，走 forelse
-        let e = engine().add("c", "{for $i=3 to 1}x{forelse}none{/for}").unwrap();
+        let e = engine()
+            .add("c", "{for $i=3 to 1}x{forelse}none{/for}")
+            .unwrap();
         assert_eq!(e.render("c", &json!({})).unwrap(), "none");
         // step 为 0 是模板写错了，必须报错而不是死循环
         let e = engine().add("d", "{for $i=1 to 3 step 0}x{/for}").unwrap();
@@ -1447,11 +1468,16 @@ mod tests {
             "0/1/true/false/3;1/2/false/false/3;2/3/false/true/3;"
         );
         // 对象迭代时 @key 是字段名
-        let e = engine().add("b", "{foreach $o as $v}{$v@key}={$v};{/foreach}").unwrap();
+        let e = engine()
+            .add("b", "{foreach $o as $v}{$v@key}={$v};{/foreach}")
+            .unwrap();
         assert_eq!(e.render("b", &json!({"o": {"a": 1}})).unwrap(), "a=1;");
         // 嵌套同名变量：内层作用域优先
         let e = engine()
-            .add("c", "{foreach $a as $i}{foreach $b as $i}{$i@index}{/foreach}{/foreach}")
+            .add(
+                "c",
+                "{foreach $a as $i}{foreach $b as $i}{$i@index}{/foreach}{/foreach}",
+            )
             .unwrap();
         assert_eq!(e.render("c", &json!({"a": [1,2], "b": [9]})).unwrap(), "00");
     }
@@ -1459,21 +1485,27 @@ mod tests {
     #[test]
     fn capture_stores_rendered_fragment() {
         let e = engine()
-            .add(
-                "a",
-                "{capture name=\"head\"}<b>{$t}</b>{/capture}[{$head}]",
-            )
+            .add("a", "{capture name=\"head\"}<b>{$t}</b>{/capture}[{$head}]")
             .unwrap();
         // capture 存的是**已渲染的 HTML 片段**，回显要 `|raw`：
         // 自动转义对"已经由引擎渲染过的片段"同样生效，这是有意的——
         // 否则 capture 就成了绕过转义的暗门。
-        assert_eq!(e.render("a", &json!({"t": "x"})).unwrap(), "[&lt;b&gt;x&lt;/b&gt;]");
+        assert_eq!(
+            e.render("a", &json!({"t": "x"})).unwrap(),
+            "[&lt;b&gt;x&lt;/b&gt;]"
+        );
         let e = engine()
-            .add("a2", "{capture name=\"head\"}<b>{$t}</b>{/capture}[{$head|raw}]")
+            .add(
+                "a2",
+                "{capture name=\"head\"}<b>{$t}</b>{/capture}[{$head|raw}]",
+            )
             .unwrap();
         assert_eq!(e.render("a2", &json!({"t": "x"})).unwrap(), "[<b>x</b>]");
         let e = engine()
-            .add("b", "{capture name=\"h\"}a{/capture}{capture name=\"h\" append=true}b{/capture}{$h}")
+            .add(
+                "b",
+                "{capture name=\"h\"}a{/capture}{capture name=\"h\" append=true}b{/capture}{$h}",
+            )
             .unwrap();
         assert_eq!(e.render("b", &json!({})).unwrap(), "ab");
     }
@@ -1483,7 +1515,10 @@ mod tests {
         let e = engine()
             .add("row", "<td>{$label}:{$item.name}</td>")
             .unwrap()
-            .add("page", "{include file=\"row\" item=$it label=\"名字\"}{$label}")
+            .add(
+                "page",
+                "{include file=\"row\" item=$it label=\"名字\"}{$label}",
+            )
             .unwrap();
         assert_eq!(
             e.render("page", &json!({"it": {"name": "张三"}})).unwrap(),
@@ -1555,10 +1590,7 @@ mod tests {
                 }),
             )
             .unwrap();
-        assert_eq!(
-            out,
-            "1,234,567.89|2024-01-01|bbc|bc|Abc|007|abcabc|a%20b|x"
-        );
+        assert_eq!(out, "1,234,567.89|2024-01-01|bbc|bc|Abc|007|abcabc|a%20b|x");
         // split 产出数组，可以直接喂给 foreach
         let e = engine()
             .add("b", "{foreach $s|split:\"-\" as $p}[{$p}]{/foreach}")
@@ -1627,7 +1659,10 @@ mod tests {
         let e = engine()
             .add("shared/h.tpl", "[{$t}]")
             .unwrap()
-            .add("admin/part/x.tpl", "{include file=\"../../shared/h.tpl\" t=\"上级\"}")
+            .add(
+                "admin/part/x.tpl",
+                "{include file=\"../../shared/h.tpl\" t=\"上级\"}",
+            )
             .unwrap();
         assert_eq!(e.render("admin/part/x.tpl", &json!({})).unwrap(), "[上级]");
     }
@@ -1643,7 +1678,11 @@ mod tests {
     #[test]
     fn add_dir_supports_relative_include_and_same_template_twice() {
         let dir = tmpdir("reldir");
-        write(&dir, "list.tpl", "{include file=\"./row.tpl\" n=1}{include file=\"./row.tpl\" n=2}");
+        write(
+            &dir,
+            "list.tpl",
+            "{include file=\"./row.tpl\" n=1}{include file=\"./row.tpl\" n=2}",
+        );
         write(&dir, "row.tpl", "({$n})");
         let e = Engine::new().add_dir(&dir).unwrap();
         assert_eq!(e.render("list.tpl", &json!({})).unwrap(), "(1)(2)");
@@ -1695,9 +1734,11 @@ mod tests {
         let e = engine()
             .add("p", "{$smarty.path}?page={$smarty.get.page}")
             .unwrap();
-        let req = rsboot::web::Request::new(rsboot::web::Method::Get, "/list")
-            .with_query("page=3");
-        assert_eq!(e.render_request("p", &json!({}), &req).unwrap(), "/list?page=3");
+        let req = rsboot::web::Request::new(rsboot::web::Method::Get, "/list").with_query("page=3");
+        assert_eq!(
+            e.render_request("p", &json!({}), &req).unwrap(),
+            "/list?page=3"
+        );
     }
 
     #[test]
@@ -1778,10 +1819,21 @@ mod tests {
     #[test]
     fn extends_keeps_working_from_a_subdirectory() {
         let dir = tmpdir("extsub");
-        write(&dir, "layout.tpl", "<body>{block name=\"main\"}默认{/block}</body>");
-        write(&dir, "sub/page.tpl", "{extends \"../layout.tpl\"}{block name=\"main\"}子{/block}");
+        write(
+            &dir,
+            "layout.tpl",
+            "<body>{block name=\"main\"}默认{/block}</body>",
+        );
+        write(
+            &dir,
+            "sub/page.tpl",
+            "{extends \"../layout.tpl\"}{block name=\"main\"}子{/block}",
+        );
         let e = Engine::new().add_dir(&dir).unwrap();
-        assert_eq!(e.render("sub/page.tpl", &json!({})).unwrap(), "<body>子</body>");
+        assert_eq!(
+            e.render("sub/page.tpl", &json!({})).unwrap(),
+            "<body>子</body>"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1790,7 +1842,10 @@ mod tests {
     #[test]
     fn while_loops_until_the_condition_turns_false() {
         let e = engine()
-            .add("a", "{assign var=\"i\" value=0}{while $i < 3}{$i}{assign var=\"i\" value=$i+1}{/while}")
+            .add(
+                "a",
+                "{assign var=\"i\" value=0}{while $i < 3}{$i}{assign var=\"i\" value=$i+1}{/while}",
+            )
             .unwrap();
         assert_eq!(e.render("a", &json!({})).unwrap(), "012");
     }
@@ -1803,7 +1858,10 @@ mod tests {
                 "{for $i=1 to 3}[{foreach $list as $x}{if $x > 2}{break}{/if}{$x}{/foreach}]{/for}",
             )
             .unwrap();
-        assert_eq!(e.render("a", &json!({"list": [1, 2, 3, 4]})).unwrap(), "[12][12][12]");
+        assert_eq!(
+            e.render("a", &json!({"list": [1, 2, 3, 4]})).unwrap(),
+            "[12][12][12]"
+        );
     }
 
     #[test]
@@ -1896,7 +1954,11 @@ mod tests {
             .unwrap();
         // 2024-01-01 00:00:00 UTC → 东八区 08:00
         let out = e
-            .render_with("a", &json!({"ts": 1_704_067_200}), &json!({"now": 1_704_067_200}))
+            .render_with(
+                "a",
+                &json!({"ts": 1_704_067_200}),
+                &json!({"now": 1_704_067_200}),
+            )
             .unwrap();
         assert_eq!(out, "2024-01-01 08:00:00|2024-01-01 08:00");
     }
@@ -1905,7 +1967,10 @@ mod tests {
     fn date_modifier_can_override_the_timezone() {
         let e = engine()
             .timezone(8.0)
-            .add("a", "{$ts|date:\"%H:%M\":\"0\"}/{$ts|date:\"%H:%M\":\"-5:30\"}")
+            .add(
+                "a",
+                "{$ts|date:\"%H:%M\":\"0\"}/{$ts|date:\"%H:%M\":\"-5:30\"}",
+            )
             .unwrap();
         let out = e.render("a", &json!({"ts": 1_704_067_200})).unwrap();
         assert_eq!(out, "00:00/18:30");
@@ -1922,8 +1987,14 @@ mod tests {
     fn parse_tz_accepts_the_common_forms() {
         assert_eq!(render::parse_tz_for_test("8"), Some(8 * 3600));
         assert_eq!(render::parse_tz_for_test("-5"), Some(-5 * 3600));
-        assert_eq!(render::parse_tz_for_test("+05:30"), Some(5 * 3600 + 30 * 60));
-        assert_eq!(render::parse_tz_for_test("-03:30"), Some(-(3 * 3600 + 30 * 60)));
+        assert_eq!(
+            render::parse_tz_for_test("+05:30"),
+            Some(5 * 3600 + 30 * 60)
+        );
+        assert_eq!(
+            render::parse_tz_for_test("-03:30"),
+            Some(-(3 * 3600 + 30 * 60))
+        );
         assert_eq!(render::parse_tz_for_test("noon"), None);
         assert_eq!(render::parse_tz_for_test("20"), None);
     }
@@ -1952,10 +2023,7 @@ mod tests {
                 "{section name=i loop=$list start=1 max=2 step=1}{$list[$i]}{/section}",
             )
             .unwrap();
-        assert_eq!(
-            e.render("a", &json!({"list": [0, 1, 2, 3]})).unwrap(),
-            "12"
-        );
+        assert_eq!(e.render("a", &json!({"list": [0, 1, 2, 3]})).unwrap(), "12");
     }
 
     #[test]
@@ -1967,14 +2035,11 @@ mod tests {
             )
             .unwrap();
         assert_eq!(e.render("a", &json!({"list": [1, 2]})).unwrap(), "F12L");
-        assert_eq!(
-            e.render("a", &json!({"list": []})).unwrap(),
-            "none"
-        );
+        assert_eq!(e.render("a", &json!({"list": []})).unwrap(), "none");
     }
 
     #[test]
-    fn section_supports_continue(){
+    fn section_supports_continue() {
         let e = engine()
             .add(
                 "a",
@@ -2013,14 +2078,20 @@ mod tests {
             .unwrap()
             .add("head.tpl", "h")
             .unwrap()
-            .add("page.tpl", "{include file=\"head.tpl\"}{include file=\"./row.tpl\"}")
+            .add(
+                "page.tpl",
+                "{include file=\"head.tpl\"}{include file=\"./row.tpl\"}",
+            )
             .unwrap();
         let deps = e.dependencies();
         assert_eq!(
             deps,
             vec![
                 ("head.tpl".to_string(), vec![]),
-                ("page.tpl".to_string(), vec!["head.tpl".into(), "row.tpl".into()]),
+                (
+                    "page.tpl".to_string(),
+                    vec!["head.tpl".into(), "row.tpl".into()]
+                ),
                 ("row.tpl".to_string(), vec![]),
             ]
         );
@@ -2054,11 +2125,20 @@ mod tests {
     #[test]
     fn extends_chain_is_multi_level() {
         let e = engine()
-            .add("base.tpl", "<{block name=title}base{/block}|{block name=body}b{/block}>")
+            .add(
+                "base.tpl",
+                "<{block name=title}base{/block}|{block name=body}b{/block}>",
+            )
             .unwrap()
-            .add("mid.tpl", "{extends \"base.tpl\"}{block name=body}m{/block}")
+            .add(
+                "mid.tpl",
+                "{extends \"base.tpl\"}{block name=body}m{/block}",
+            )
             .unwrap()
-            .add("leaf.tpl", "{extends \"./mid.tpl\"}{block name=title}leaf{/block}")
+            .add(
+                "leaf.tpl",
+                "{extends \"./mid.tpl\"}{block name=title}leaf{/block}",
+            )
             .unwrap();
         // 叶子只覆盖 title，body 应保留中间层的覆盖，而不是回到 base 的默认
         assert_eq!(e.render("leaf.tpl", &json!({})).unwrap(), "<leaf|m>");
@@ -2105,7 +2185,10 @@ mod tests {
     #[test]
     fn error_page_renders_html_and_falls_back_to_json() {
         let e = engine()
-            .add("404.tpl", "<h1>{$code}</h1><p>{$message}</p><i>{$template}:{$line}</i>")
+            .add(
+                "404.tpl",
+                "<h1>{$code}</h1><p>{$message}</p><i>{$template}:{$line}</i>",
+            )
             .unwrap()
             .error_page("404.tpl");
         let err = Error {
@@ -2141,7 +2224,8 @@ mod tests {
             .add("a", "{foreach $o as $k=>$v}{$k}={$v};{/foreach}")
             .unwrap();
         assert_eq!(
-            e.render("a", &json!({"o": {"b": 2, "a": 1, "c": 3}})).unwrap(),
+            e.render("a", &json!({"o": {"b": 2, "a": 1, "c": 3}}))
+                .unwrap(),
             "a=1;b=2;c=3;"
         );
     }
@@ -2197,10 +2281,7 @@ mod tests {
     #[test]
     fn cache_key_can_be_built_from_data() {
         let e = engine()
-            .add(
-                "a",
-                "{cache name=\"row-{$id}\"}<{$id}>{/cache}",
-            )
+            .add("a", "{cache name=\"row-{$id}\"}<{$id}>{/cache}")
             .unwrap();
         assert_eq!(e.render("a", &json!({"id": 1})).unwrap(), "<1>");
         assert_eq!(e.render("a", &json!({"id": 2})).unwrap(), "<2>");
@@ -2271,9 +2352,7 @@ mod tests {
 
     #[test]
     fn nocache_outside_cache_is_transparent() {
-        let e = engine()
-            .add("a", "x{nocache}y{/nocache}z")
-            .unwrap();
+        let e = engine().add("a", "x{nocache}y{/nocache}z").unwrap();
         assert_eq!(e.render("a", &json!({})).unwrap(), "xyz");
         assert!(engine().add("b", "{nocache}oops").is_err());
     }
@@ -2284,14 +2363,17 @@ mod tests {
             .add("a", "{$o[2]}|{$o[\"2\"]}|{$a[1]}|{$a[\"1\"]}")
             .unwrap();
         assert_eq!(
-            e.render("a", &json!({"o": {"2": "z"}, "a": ["x", "y"]})).unwrap(),
+            e.render("a", &json!({"o": {"2": "z"}, "a": ["x", "y"]}))
+                .unwrap(),
             "z|z|y|y"
         );
     }
 
     #[test]
     fn stats_count_render_cost() {
-        let e = engine().add("a", "{foreach $xs as $x}{$x}{/foreach}").unwrap();
+        let e = engine()
+            .add("a", "{foreach $xs as $x}{$x}{/foreach}")
+            .unwrap();
         let before = e.stats();
         assert_eq!(before.render_calls, 0);
         e.render("a", &json!({"xs": [1, 2, 3]})).unwrap();

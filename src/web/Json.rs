@@ -75,7 +75,13 @@ mod tests {
     fn parses_valid_json() {
         let mut r = post(br#"{"name":"a","age":3}"#);
         let Json(b) = Json::<Body>::from_request(&mut r).unwrap();
-        assert_eq!(b, Body { name: "a".into(), age: 3 });
+        assert_eq!(
+            b,
+            Body {
+                name: "a".into(),
+                age: 3
+            }
+        );
     }
 
     #[test]

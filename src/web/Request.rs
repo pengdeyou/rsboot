@@ -12,15 +12,14 @@
 //! 会让 A 用户的身份串到 B 用户——这是框架最容易犯的严重 bug，这里从类型上
 //! 就不给那个入口（`Context::insert_state` 的文档里也写了同一句话）。
 
-#[path = "Extensions.rs"]
-pub mod extensions;
-pub use extensions::Extensions;
-
 use std::any::{Any, TypeId};
-
 use std::collections::HashMap;
 
 use crate::web::http::{Headers, Method};
+
+#[path = "Extensions.rs"]
+pub mod extensions;
+pub use extensions::Extensions;
 
 #[derive(Debug)]
 pub struct Request<'a> {

@@ -203,7 +203,10 @@ impl Waker {
             return Err(std::io::Error::last_os_error());
         }
         Ok(Self {
-            inner: std::sync::Arc::new(WakerInner { read: fd, write: fd }),
+            inner: std::sync::Arc::new(WakerInner {
+                read: fd,
+                write: fd,
+            }),
         })
     }
 }
@@ -248,11 +251,7 @@ impl Waker {
             let v: u64 = 1;
             // SAFETY: 写 8 字节到 eventfd，这是它的规定用法（小端无符号计数）。
             unsafe {
-                write(
-                    self.inner.write,
-                    (&v as *const u64).cast::<c_void>(),
-                    8,
-                );
+                write(self.inner.write, (&v as *const u64).cast::<c_void>(), 8);
             }
         }
         #[cfg(target_os = "macos")]
@@ -357,12 +356,7 @@ mod ep {
     unsafe extern "C" {
         fn epoll_create1(flags: c_int) -> c_int;
         fn epoll_ctl(epfd: c_int, op: c_int, fd: c_int, ev: *mut Event) -> c_int;
-        pub fn epoll_wait(
-            epfd: c_int,
-            evs: *mut Event,
-            maxevents: c_int,
-            timeout: c_int,
-        ) -> c_int;
+        pub fn epoll_wait(epfd: c_int, evs: *mut Event, maxevents: c_int, timeout: c_int) -> c_int;
     }
 
     pub struct Session {
@@ -637,7 +631,13 @@ impl PollSet {
             p.revents = 0;
         }
         // SAFETY: `items` 与 `struct pollfd` 数组布局一致，长度如实传入。
-        let n = unsafe { poll(self.items.as_mut_ptr(), self.items.len() as Nfds, timeout_ms) };
+        let n = unsafe {
+            poll(
+                self.items.as_mut_ptr(),
+                self.items.len() as Nfds,
+                timeout_ms,
+            )
+        };
         if n < 0 {
             let e = std::io::Error::last_os_error();
             // EINTR：当超时处理，调用方下一轮会重新进来

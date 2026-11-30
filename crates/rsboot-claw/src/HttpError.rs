@@ -8,6 +8,14 @@
 //! 而爬虫对客户端的要求比一般 API 调用**更松**——不需要连接池并发安全，
 //! 因为每个工作线程自己持有一个 `Client`，池天然是线程私有的。
 
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::time::{Duration, SystemTime};
+
+use crate::cookies::Jar;
+use crate::url::Url;
+
 #[path = "ReadWrite.rs"]
 pub mod read_write;
 pub use read_write::ReadWrite;
@@ -23,18 +31,6 @@ pub use proxy::Proxy;
 #[path = "Client.rs"]
 pub mod client;
 pub use client::Client;
-
-use std::collections::HashMap;
-
-use std::io::{BufRead, BufReader, Read, Write};
-
-use std::net::{TcpStream, ToSocketAddrs};
-
-use std::time::{Duration, SystemTime};
-
-use crate::cookies::Jar;
-
-use crate::url::Url;
 
 impl<T: Read + Write> ReadWrite for T {}
 
@@ -301,7 +297,11 @@ mod tests {
             ("Host".to_string(), "evil.example".to_string()),
         ];
         let r = c.get_with(&url(&addr, "/"), &extra).unwrap();
-        assert_eq!(r.text(), "ua=1|xtoken=true|host=true", "UA 必须唯一且被覆盖");
+        assert_eq!(
+            r.text(),
+            "ua=1|xtoken=true|host=true",
+            "UA 必须唯一且被覆盖"
+        );
     }
 
     #[test]
@@ -317,7 +317,10 @@ mod tests {
         });
         let mut c = Client::new();
         let extra = vec![("X-Bad".to_string(), "a\r\nX-Evil: 1".to_string())];
-        assert_eq!(c.get_with(&url(&addr, "/"), &extra).unwrap().text(), "clean");
+        assert_eq!(
+            c.get_with(&url(&addr, "/"), &extra).unwrap().text(),
+            "clean"
+        );
     }
 
     #[test]
@@ -337,7 +340,11 @@ mod tests {
         let q = Proxy::parse("http://u:p@proxy.local:3128").unwrap();
         assert_eq!(q.addr(), "proxy.local:3128");
         assert_eq!(q.auth.as_deref(), Some("Basic dTpw"));
-        assert_eq!(Proxy::parse("proxy.local").unwrap().port, 8080, "缺端口按 8080");
+        assert_eq!(
+            Proxy::parse("proxy.local").unwrap().port,
+            8080,
+            "缺端口按 8080"
+        );
         assert!(Proxy::parse("").is_none());
     }
 
@@ -410,7 +417,11 @@ mod tests {
                 }
                 count += 1;
                 let _ = s.write_all(
-                    format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{}", count, count).as_bytes(),
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{}",
+                        count, count
+                    )
+                    .as_bytes(),
                 );
                 if count >= 2 {
                     break;

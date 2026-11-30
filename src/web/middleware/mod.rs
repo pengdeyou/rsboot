@@ -41,7 +41,6 @@ pub trait Middleware: Send + Sync {
 }
 
 #[path = "Cors.rs"]
-
 pub mod cors;
 #[path = "RateLimit.rs"]
 pub mod limit;

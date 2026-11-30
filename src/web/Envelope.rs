@@ -30,19 +30,16 @@
 //! 校验失败时 `data` 里带 `fields`，保留 FastAPI 那样的 `loc/msg/type`，
 //! 信息一点不丢——包装不该以丢失诊断能力为代价。
 
-#[path = "Api.rs"]
-pub mod api;
-pub use api::Api;
-
 use serde::Serialize;
 
 use crate::web::error::ApiError;
-
 use crate::web::http::Status;
-
 use crate::web::request::Request;
-
 use crate::web::response::{IntoResponse, Response};
+
+#[path = "Api.rs"]
+pub mod api;
+pub use api::Api;
 
 /// 开关。`http.envelope = true` 时开启。默认关。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,7 +58,11 @@ impl Envelope {
 
     pub fn from_config(config: &crate::config::Config) -> Self {
         Self {
-            on: config.get_bool("http.envelope").ok().flatten().unwrap_or(false),
+            on: config
+                .get_bool("http.envelope")
+                .ok()
+                .flatten()
+                .unwrap_or(false),
         }
     }
 }

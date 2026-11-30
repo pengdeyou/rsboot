@@ -7,31 +7,22 @@
 //! 这是"HTTPS 必须做，但不许引第三方库"那条线的落点：所有密码学都在
 //! `tls::` 下的本 crate 代码里，`[dependencies]` 仍然为空。
 
-#[path = "TlsStream.rs"]
-pub mod tls_stream;
-pub use tls_stream::TlsStream;
-
 use std::io::{Read, Write};
-
 use std::net::{SocketAddr, TcpStream};
-
 use std::time::Duration;
 
 use super::chain;
-
 use super::der::Reader;
-
 use super::ec;
-
 use super::rsa;
-
-use super::sha256::{self, hmac_sha256, hkdf_expand, hkdf_extract};
-
+use super::sha256::{self, hkdf_expand, hkdf_extract, hmac_sha256};
 use super::tls12::{self, Error12};
-
 use super::x25519;
-
 use super::x509::{self, Cert};
+
+#[path = "TlsStream.rs"]
+pub mod tls_stream;
+pub use tls_stream::TlsStream;
 
 pub const CHACHA20_POLY1305_SHA256: u16 = 0x1303;
 
@@ -176,9 +167,7 @@ impl RecordKey {
                 }
                 Some((plain[i - 1], plain[..i - 1].to_vec()))
             }
-            RecordKey::V12(k) => {
-                Some((outer, k.open(seq, outer, body)?))
-            }
+            RecordKey::V12(k) => Some((outer, k.open(seq, outer, body)?)),
         }
     }
 
@@ -382,7 +371,10 @@ struct ServerHello {
 /// 服务端到底谈了哪个版本。1.3 的服务端必须回 `supported_versions`，
 /// 没有这个扩展就说明对面只认 1.2（我们发的 legacy_version 是 0x0303）。
 enum ServerHelloKind {
-    V13 { suite: Suite, key_share: [u8; 32] },
+    V13 {
+        suite: Suite,
+        key_share: [u8; 32],
+    },
     V12 {
         suite: tls12::Suite12,
         server_random: [u8; 32],
@@ -448,19 +440,23 @@ fn parse_server_hello(msg: &[u8]) -> Result<ServerHello> {
             let suite = match cs {
                 CHACHA20_POLY1305_SHA256 => Suite::Chacha,
                 AES_128_GCM_SHA256 => Suite::Aes128,
-                _ => return Err(TlsError::Protocol("server picked an unsupported cipher suite")),
+                _ => {
+                    return Err(TlsError::Protocol(
+                        "server picked an unsupported cipher suite",
+                    ))
+                }
             };
             ServerHelloKind::V13 {
                 suite,
-                key_share: key_share
-                    .ok_or(TlsError::Protocol("ServerHello without key_share"))?,
+                key_share: key_share.ok_or(TlsError::Protocol("ServerHello without key_share"))?,
             }
         }
         // 服务端回了 supported_versions 但选的是 1.2，或者干脆没回这个扩展：
         // 两种都当 1.2 处理，套件必须落在我们列的那四个 AEAD 里
         Some(other) if other == 0x0303 || other == 0x0302 => {
-            let suite = tls12::Suite12::from_id(cs)
-                .ok_or(TlsError::Protocol("server picked an unsupported TLS 1.2 suite"))?;
+            let suite = tls12::Suite12::from_id(cs).ok_or(TlsError::Protocol(
+                "server picked an unsupported TLS 1.2 suite",
+            ))?;
             let mut sr = [0u8; 32];
             sr.copy_from_slice(&random);
             ServerHelloKind::V12 {
@@ -469,10 +465,15 @@ fn parse_server_hello(msg: &[u8]) -> Result<ServerHello> {
                 ems,
             }
         }
-        Some(_) => return Err(TlsError::Protocol("server agreed on an unsupported TLS version")),
+        Some(_) => {
+            return Err(TlsError::Protocol(
+                "server agreed on an unsupported TLS version",
+            ))
+        }
         None => {
-            let suite = tls12::Suite12::from_id(cs)
-                .ok_or(TlsError::Protocol("server picked an unsupported TLS 1.2 suite"))?;
+            let suite = tls12::Suite12::from_id(cs).ok_or(TlsError::Protocol(
+                "server picked an unsupported TLS 1.2 suite",
+            ))?;
             let mut sr = [0u8; 32];
             sr.copy_from_slice(&random);
             ServerHelloKind::V12 {
@@ -482,7 +483,10 @@ fn parse_server_hello(msg: &[u8]) -> Result<ServerHello> {
             }
         }
     };
-    Ok(ServerHello { kind, session_id: Some(session_id) })
+    Ok(ServerHello {
+        kind,
+        session_id: Some(session_id),
+    })
 }
 
 /// 证书列表：3 字节总长 + 每项 3 字节长度。
@@ -491,7 +495,12 @@ fn parse_certificate(body: &[u8]) -> Result<Vec<Vec<u8>>> {
     let _ctx_len = r.next_u8()?;
     let total = r.next_u24()? as usize;
     if std::env::var("RSBOOT_TLS_DEBUG").is_ok() {
-        eprintln!("  cert body={} ctx={} total={}", body.len(), _ctx_len, total);
+        eprintln!(
+            "  cert body={} ctx={} total={}",
+            body.len(),
+            _ctx_len,
+            total
+        );
     }
     let list = r.take(total)?;
     let mut l = Reader::new(list);
@@ -576,10 +585,16 @@ fn verify_certificate_verify(
             _ => false,
         },
         // 我们没在 ClientHello 里列这个 scheme，服务端选了就是协议违规
-        _ => return Err(TlsError::Protocol("server chose a signature scheme we did not offer")),
+        _ => {
+            return Err(TlsError::Protocol(
+                "server chose a signature scheme we did not offer",
+            ))
+        }
     };
     if !ok {
-        return Err(TlsError::Cert("CertificateVerify signature does not verify"));
+        return Err(TlsError::Cert(
+            "CertificateVerify signature does not verify",
+        ));
     }
     Ok(())
 }
@@ -616,7 +631,12 @@ fn read_record(stream: &mut TcpStream) -> Result<(u8, [u8; 5], Vec<u8>)> {
     }
     let body = read_exact(stream, len)?;
     if std::env::var("RSBOOT_TLS_DEBUG").is_ok() {
-        eprintln!("  rec type={} len={} head={}", hdr[0], len, hex(&body[..body.len().min(24)]));
+        eprintln!(
+            "  rec type={} len={} head={}",
+            hdr[0],
+            len,
+            hex(&body[..body.len().min(24)])
+        );
     }
     Ok((hdr[0], header, body))
 }
@@ -745,10 +765,9 @@ mod tests {
     /// 能一次性验掉 label 编码 + HKDF-Expand 两件事。
     #[test]
     fn rfc8448_key_iv_derivation() {
-        let prk: Vec<u8> =
-            b"\xb6\x7b\x7d\x69\x0c\xc1\x6c\x4e\x75\xe5\x42\x13\xcb\x2d\x37\xb4\
+        let prk: Vec<u8> = b"\xb6\x7b\x7d\x69\x0c\xc1\x6c\x4e\x75\xe5\x42\x13\xcb\x2d\x37\xb4\
               \xe9\xc9\x12\xbc\xde\xd9\x10\x5d\x42\xbe\xfd\x59\xd3\x91\xad\x38"
-                .to_vec();
+            .to_vec();
         assert_eq!(prk.len(), 32);
         let key = expand_label(&prk, "key", &[], 16);
         assert_eq!(

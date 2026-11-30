@@ -13,7 +13,6 @@ use core::cmp::Ordering;
 /// P-384 是 6，P-256 是 4，留一点余量。
 const STACK_K: usize = 8;
 
-
 /// 大端字节 → 小端 u64 limb，去掉前导零。
 pub fn from_be(bytes: &[u8]) -> Vec<u64> {
     let mut v = bytes.to_vec();
@@ -213,9 +212,8 @@ impl Mont {
         let mut r = [0u64; STACK_K + 1];
         let mut c = 0u128;
         for i in 0..k {
-            let s = a.get(i).copied().unwrap_or(0) as u128
-                + b.get(i).copied().unwrap_or(0) as u128
-                + c;
+            let s =
+                a.get(i).copied().unwrap_or(0) as u128 + b.get(i).copied().unwrap_or(0) as u128 + c;
             r[i] = s as u64;
             c = s >> 64;
         }
@@ -278,9 +276,8 @@ impl Mont {
         let mut r = vec![0u64; k + 1];
         let mut c = 0u128;
         for i in 0..k {
-            let s = a.get(i).copied().unwrap_or(0) as u128
-                + b.get(i).copied().unwrap_or(0) as u128
-                + c;
+            let s =
+                a.get(i).copied().unwrap_or(0) as u128 + b.get(i).copied().unwrap_or(0) as u128 + c;
             r[i] = s as u64;
             c = s >> 64;
         }

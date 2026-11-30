@@ -17,26 +17,22 @@
 //! 别人的队列——请求挂死不返回（实测表现为偶发 10s 超时）。所以运行时必须由
 //! `Server` 持有、随实例走。
 
+use std::cmp::Ordering as CmpOrd;
+use std::collections::{BinaryHeap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+use super::co::{destroy, Task, TaskPtr, TaskState};
+
+use crate::server::poll::Waker;
+
 #[path = "Shared.rs"]
 pub mod shared;
 pub use shared::Shared;
 #[path = "WaitKind.rs"]
 pub mod wait_kind;
 pub use wait_kind::WaitKind;
-
-use std::cmp::Ordering as CmpOrd;
-
-use std::collections::{BinaryHeap, VecDeque};
-
-use std::sync::atomic::{AtomicBool, Ordering};
-
-use std::sync::{Arc, Condvar, Mutex};
-
-use std::time::{Duration, Instant};
-
-use super::co::{destroy, Task, TaskPtr, TaskState};
-
-use crate::server::poll::Waker;
 
 struct Entry {
     deadline: Instant,
@@ -100,10 +96,10 @@ impl Runtime {
     }
 
     fn schedule(&self, at: Instant, t: TaskPtr) {
-        self.timer
-            .lock()
-            .unwrap()
-            .push(Entry { deadline: at, task: t });
+        self.timer.lock().unwrap().push(Entry {
+            deadline: at,
+            task: t,
+        });
         self.cv.notify_one();
     }
 
@@ -337,7 +333,11 @@ pub fn cancel_wait(fd: std::os::raw::c_int) {
         return;
     }
     with_local(|l| {
-        if let Some(i) = l.waits.iter().position(|(f, task, _, _)| *f == fd && task.0 == t.0) {
+        if let Some(i) = l
+            .waits
+            .iter()
+            .position(|(f, task, _, _)| *f == fd && task.0 == t.0)
+        {
             l.waits.swap_remove(i);
         }
     });

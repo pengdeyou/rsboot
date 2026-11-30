@@ -46,7 +46,10 @@ impl<'a> Reader<'a> {
             }
             let mut v = 0usize;
             for i in 0..n {
-                let b = *self.d.get(at + i).ok_or(DerError("truncated length bytes"))?;
+                let b = *self
+                    .d
+                    .get(at + i)
+                    .ok_or(DerError("truncated length bytes"))?;
                 v = (v << 8) | b as usize;
             }
             at += n;

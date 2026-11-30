@@ -77,7 +77,9 @@ impl Metrics {
             ("4xx", S4.load(Ordering::Relaxed)),
             ("5xx", S5.load(Ordering::Relaxed)),
         ] {
-            s.push_str(&format!("rsboot_responses_total{{class=\"{label}\"}} {v}\n"));
+            s.push_str(&format!(
+                "rsboot_responses_total{{class=\"{label}\"}} {v}\n"
+            ));
         }
         let sum = SUM_NS.load(Ordering::Relaxed);
         s.push_str("# TYPE rsboot_request_duration_seconds summary\n");

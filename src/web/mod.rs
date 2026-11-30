@@ -4,21 +4,20 @@
 //! 这样路由表可以在没有 App 的情况下单独测试（`TestClient` 就是这么来的）。
 
 #[path = "Code.rs"]
-
 pub mod code;
 #[path = "Envelope.rs"]
 pub mod envelope;
-#[path = "IntoApiError.rs"]
-pub mod exception;
 #[path = "ApiError.rs"]
 pub mod error;
+#[path = "IntoApiError.rs"]
+pub mod exception;
 #[path = "FromRequest.rs"]
 pub mod extract;
 pub mod http;
 #[path = "Json.rs"]
 pub mod json;
-pub mod openapi;
 pub mod middleware;
+pub mod openapi;
 #[path = "PathTemplate.rs"]
 pub mod path;
 #[path = "Request.rs"]
@@ -33,15 +32,15 @@ pub mod route;
 pub mod stats;
 
 pub use envelope::{Api, Envelope};
-pub use exception::{ApiResult, IntoApiError};
 pub use error::ApiError;
+pub use exception::{ApiResult, IntoApiError};
 pub use extract::{ApiKey, Bearer, FromRequest, Path, Query};
 pub use http::{Headers, Method, Status};
 pub use json::Json;
+pub use middleware::{Cors, Middleware, RateLimit, RequestLog, SecurityHeaders};
+pub use openapi::{OpenApi, ParamDoc, RouteDoc};
 pub use path::PathTemplate;
 pub use request::Request;
 pub use res::Res;
 pub use response::{IntoResponse, Response};
-pub use middleware::{Cors, Middleware, RateLimit, RequestLog, SecurityHeaders};
-pub use openapi::{OpenApi, ParamDoc, RouteDoc};
 pub use route::Router;

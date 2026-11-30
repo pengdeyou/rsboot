@@ -3,11 +3,9 @@
 #[derive(Clone, Copy, PartialEq, Eq)]
 
 pub enum TaskState {
-
     Runnable,
 
     Blocked,
 
     Done,
-
 }

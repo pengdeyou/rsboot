@@ -49,13 +49,10 @@ pub fn sleep(d: std::time::Duration) {
 pub fn yield_now() {
     crate::server::mn::yield_now();
 }
-pub use service::{
-    Answer, Call, Service, ServiceConfig, ServiceError, ServiceRegistry,
-};
+pub use service::{Answer, Call, Service, ServiceConfig, ServiceError, ServiceRegistry};
 pub use web::{
-    Api, ApiError, ApiKey, ApiResult, Bearer, Envelope, FromRequest, IntoApiError, IntoResponse, Json,
-    Method, Path, Query, Request,
-    ParamDoc, Res, Response, RouteDoc, Router, Status,
+    Api, ApiError, ApiKey, ApiResult, Bearer, Envelope, FromRequest, IntoApiError, IntoResponse,
+    Json, Method, ParamDoc, Path, Query, Request, Res, Response, RouteDoc, Router, Status,
 };
 
 /// 版本号来自 Cargo.toml，供 `/health` 与启动日志展示。

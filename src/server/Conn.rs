@@ -17,42 +17,31 @@
 //! 客户端给了 `X-Request-Id` 就用它的（便于跨服务串联），没给就生成一个。
 //! 无论哪种，**都回写进响应头**——出问题时用户能把 id 直接给到运维。
 
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use crate::runtime::context::Context;
+use crate::server::parse::ParsedRequest;
+use crate::server::parse::{self, BodyLen, ParseError, MAX_HEADER_BYTES, MAX_REQUEST_LINE};
+use crate::server::write;
+
+use super::{coio, profile};
+
+use crate::web::error::ApiError;
+use crate::web::http::headers::HeaderSpare;
+use crate::web::http::{Method, Status};
+use crate::web::request::Request;
+use crate::web::route::Router;
+
 #[path = "Limits.rs"]
 pub mod limits;
 pub use limits::Limits;
 #[path = "ConnOutcome.rs"]
 pub mod conn_outcome;
 pub use conn_outcome::ConnOutcome;
-
-use std::io::{BufRead, BufReader, Read, Write};
-
-use std::net::TcpStream;
-
-use std::sync::atomic::{AtomicU64, Ordering};
-
-use std::sync::OnceLock;
-
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-use crate::runtime::context::Context;
-
-use crate::server::parse::ParsedRequest;
-
-use crate::server::parse::{self, BodyLen, ParseError, MAX_HEADER_BYTES, MAX_REQUEST_LINE};
-
-use crate::server::write;
-
-use super::{coio, profile};
-
-use crate::web::error::ApiError;
-
-use crate::web::http::headers::HeaderSpare;
-
-use crate::web::http::{Method, Status};
-
-use crate::web::request::Request;
-
-use crate::web::route::Router;
 
 #[derive(Debug)]
 enum HeadError {
@@ -171,7 +160,13 @@ pub struct Conn {
 fn tune_bufs(stream: &std::net::TcpStream) {
     use std::os::raw::{c_int, c_uint, c_void};
     unsafe extern "C" {
-        fn setsockopt(fd: c_int, level: c_int, name: c_int, val: *const c_void, len: c_uint) -> c_int;
+        fn setsockopt(
+            fd: c_int,
+            level: c_int,
+            name: c_int,
+            val: *const c_void,
+            len: c_uint,
+        ) -> c_int;
     }
     use std::sync::OnceLock;
     static VALS: OnceLock<(c_int, c_int)> = OnceLock::new();
@@ -359,7 +354,11 @@ impl Conn {
                 return CLOSED;
             }
             Err(HeadError::Malformed(m)) => {
-                let _ = write_error(&mut self.out_buf, ApiError::new(Status::BAD_REQUEST, m), true);
+                let _ = write_error(
+                    &mut self.out_buf,
+                    ApiError::new(Status::BAD_REQUEST, m),
+                    true,
+                );
                 return CLOSED;
             }
         };
@@ -501,7 +500,14 @@ impl Conn {
                 chunked,
             )?;
         } else {
-            write::write_response(&mut self.out_buf, &resp, keep_close, head_only, trace, chunked)?;
+            write::write_response(
+                &mut self.out_buf,
+                &resp,
+                keep_close,
+                head_only,
+                trace,
+                chunked,
+            )?;
         }
         drop(_t);
         profile::finish_request();
@@ -791,9 +797,21 @@ mod tests {
         conn.out_buf = Vec::with_capacity(4096);
         conn.trim_idle();
         // allocator 可能给略多于目标的容量，所以只断言上界
-        assert!(conn.head_buf.capacity() <= 1024, "{}", conn.head_buf.capacity());
-        assert!(conn.line_buf.capacity() <= 1024, "{}", conn.line_buf.capacity());
-        assert!(conn.out_buf.capacity() <= 1024, "{}", conn.out_buf.capacity());
+        assert!(
+            conn.head_buf.capacity() <= 1024,
+            "{}",
+            conn.head_buf.capacity()
+        );
+        assert!(
+            conn.line_buf.capacity() <= 1024,
+            "{}",
+            conn.line_buf.capacity()
+        );
+        assert!(
+            conn.out_buf.capacity() <= 1024,
+            "{}",
+            conn.out_buf.capacity()
+        );
     }
 
     #[test]
@@ -810,7 +828,13 @@ mod tests {
         let mut r = BufReader::new(std::io::Cursor::new(bytes.to_vec()));
         let mut head = String::new();
         let mut line = Vec::new();
-        read_head(&mut r, &mut head, &mut line, &|| false, Duration::from_secs(5))?;
+        read_head(
+            &mut r,
+            &mut head,
+            &mut line,
+            &|| false,
+            Duration::from_secs(5),
+        )?;
         Ok(head)
     }
 
@@ -863,7 +887,13 @@ mod tests {
         };
         let mut head = String::new();
         let mut line = Vec::new();
-        read_head(&mut r, &mut head, &mut line, &|| false, Duration::from_secs(5))?;
+        read_head(
+            &mut r,
+            &mut head,
+            &mut line,
+            &|| false,
+            Duration::from_secs(5),
+        )?;
         Ok(head)
     }
 
@@ -871,8 +901,7 @@ mod tests {
     fn blank_line_spanning_buffer_fills() {
         // step 取 1..3：`\r\n\r\n` 的每一种跨段切分都要走一遍
         for step in 1..=3 {
-            let head =
-                read_head_chunked(b"GET / HTTP/1.1\r\nHost: a\r\n\r\nBODY", step).unwrap();
+            let head = read_head_chunked(b"GET / HTTP/1.1\r\nHost: a\r\n\r\nBODY", step).unwrap();
             assert_eq!(head, "GET / HTTP/1.1\r\nHost: a\r\n\r\n", "step={step}");
         }
     }
@@ -965,7 +994,11 @@ mod tests {
 fn nodelay_on() -> bool {
     use std::sync::OnceLock;
     static F: OnceLock<bool> = OnceLock::new();
-    *F.get_or_init(|| std::env::var("RSBOOT_NODELAY").map(|v| v != "0").unwrap_or(true))
+    *F.get_or_init(|| {
+        std::env::var("RSBOOT_NODELAY")
+            .map(|v| v != "0")
+            .unwrap_or(true)
+    })
 }
 
 /// `x-request-id` 模式：0 = 正常生成（默认），1 = 固定 id，2 = 不发。

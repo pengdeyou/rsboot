@@ -11,8 +11,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rsboot::config::Config;
-use rsboot::web::route::Router;
 use rsboot::web::response::Response;
+use rsboot::web::route::Router;
 use rsboot::{App, Context};
 
 /// 抢一个空闲端口：bind 到 :0 拿到端口后立刻放开。
@@ -76,12 +76,18 @@ fn app_serves_routes_and_databases() {
     });
 
     let mut s = wait_ready(&addr);
-    let r = request(&mut s, "GET /ping HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+    let r = request(
+        &mut s,
+        "GET /ping HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+    );
     assert!(r.starts_with("HTTP/1.1 200 OK"), "{r}");
     assert!(r.ends_with("pong"), "{r}");
 
     let mut s = wait_ready(&addr);
-    let r = request(&mut s, "GET /count HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+    let r = request(
+        &mut s,
+        "GET /count HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+    );
     assert!(r.ends_with("rows=1"), "{r}");
 
     stop.store(true, Ordering::Relaxed);
@@ -152,8 +158,10 @@ fn docs_cors_and_security_headers_are_wired() {
             .describe(
                 rsboot::Method::Get,
                 "/users/{id}",
-                rsboot::RouteDoc::new("查用户")
-                    .param(rsboot::ParamDoc::path("id", serde_json::json!({"type":"integer"}))),
+                rsboot::RouteDoc::new("查用户").param(rsboot::ParamDoc::path(
+                    "id",
+                    serde_json::json!({"type":"integer"}),
+                )),
             )
             .unwrap();
 
@@ -162,12 +170,18 @@ fn docs_cors_and_security_headers_are_wired() {
 
     // /docs 与 /openapi.json 自动挂载
     let mut s = wait_ready(&addr);
-    let r = request(&mut s, "GET /docs HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+    let r = request(
+        &mut s,
+        "GET /docs HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+    );
     assert!(r.starts_with("HTTP/1.1 200 OK"), "{r}");
     assert!(r.contains("text/html"), "{r}");
 
     let mut s = wait_ready(&addr);
-    let r = request(&mut s, "GET /openapi.json HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+    let r = request(
+        &mut s,
+        "GET /openapi.json HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+    );
     assert!(r.contains("\"openapi\""), "{r}");
     assert!(r.contains("/users/{id}"), "{r}");
     assert!(r.contains("查用户"), "describe 的内容要进文档：{r}");
@@ -179,7 +193,8 @@ fn docs_cors_and_security_headers_are_wired() {
         "GET /users/7 HTTP/1.1\r\nHost: a\r\nOrigin: http://localhost:5173\r\nConnection: close\r\n\r\n",
     );
     assert!(
-        r.to_lowercase().contains("access-control-allow-origin: http://localhost:5173"),
+        r.to_lowercase()
+            .contains("access-control-allow-origin: http://localhost:5173"),
         "{r}"
     );
     assert!(r.to_lowercase().contains("vary: origin"), "{r}");
@@ -189,11 +204,17 @@ fn docs_cors_and_security_headers_are_wired() {
         &mut s,
         "GET /users/7 HTTP/1.1\r\nHost: a\r\nOrigin: https://evil.com\r\nConnection: close\r\n\r\n",
     );
-    assert!(!r.to_lowercase().contains("access-control-allow-origin"), "{r}");
+    assert!(
+        !r.to_lowercase().contains("access-control-allow-origin"),
+        "{r}"
+    );
 
     // 安全头
     let mut s = wait_ready(&addr);
-    let r = request(&mut s, "GET /users/7 HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+    let r = request(
+        &mut s,
+        "GET /users/7 HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+    );
     let low = r.to_lowercase();
     assert!(low.contains("x-content-type-options: nosniff"), "{r}");
     assert!(low.contains("x-frame-options: deny"), "{r}");
@@ -206,7 +227,10 @@ fn docs_cors_and_security_headers_are_wired() {
          Access-Control-Request-Method: DELETE\r\nConnection: close\r\n\r\n",
     );
     assert!(r.starts_with("HTTP/1.1 204"), "预检应短路成 204：{r}");
-    assert!(r.to_lowercase().contains("access-control-allow-methods"), "{r}");
+    assert!(
+        r.to_lowercase().contains("access-control-allow-methods"),
+        "{r}"
+    );
 
     stop.store(true, Ordering::Relaxed);
     handle.join().unwrap();
@@ -241,11 +265,17 @@ fn rate_limit_returns_429_with_retry_after() {
     });
 
     let mut s = wait_ready(&addr);
-    let first = request(&mut s, "GET /p HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+    let first = request(
+        &mut s,
+        "GET /p HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+    );
     assert!(first.contains("200 OK"), "{first}");
 
     let mut s = wait_ready(&addr);
-    let second = request(&mut s, "GET /p HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n");
+    let second = request(
+        &mut s,
+        "GET /p HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+    );
     assert!(second.contains("429"), "{second}");
     assert!(second.to_lowercase().contains("retry-after"), "{second}");
 
@@ -289,10 +319,7 @@ fn protocol_errors_use_the_unified_body() {
 
     // 超长请求行：414 + 4140
     let mut s = wait_ready(&addr);
-    let long = format!(
-        "GET /{} HTTP/1.1\r\nHost: a\r\n\r\n",
-        "a".repeat(9 * 1024)
-    );
+    let long = format!("GET /{} HTTP/1.1\r\nHost: a\r\n\r\n", "a".repeat(9 * 1024));
     let r = request(&mut s, &long);
     assert!(r.starts_with("HTTP/1.1 414"), "{r}");
     assert!(r.contains(r#""code":4140"#), "{r}");

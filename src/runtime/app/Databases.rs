@@ -110,13 +110,19 @@ mod tests {
     fn explicit_new_names_are_appended_after_file_ones() {
         let c = cfg(&[("database.a", "x"), ("database.b", "y")]);
         let urls = collect_urls(&c, &[("c".into(), "z".into())]);
-        assert_eq!(urls.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
+        assert_eq!(
+            urls.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+            ["a", "b", "c"]
+        );
     }
 
     #[test]
     fn single_db_is_the_default() {
         let urls = vec![("main".to_string(), "u".to_string())];
-        assert_eq!(resolve_default(&Config::new(), &urls).unwrap(), Some("main".into()));
+        assert_eq!(
+            resolve_default(&Config::new(), &urls).unwrap(),
+            Some("main".into())
+        );
     }
 
     #[test]

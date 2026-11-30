@@ -35,7 +35,6 @@ use crate::web::exception::IntoApiError;
 use crate::web::http::Status;
 
 #[path = "Breaker.rs"]
-
 pub mod breaker;
 #[path = "Pool.rs"]
 pub mod pool;
@@ -74,7 +73,10 @@ pub enum ServiceError {
 impl ServiceError {
     /// 请求是否"肯定没送达"。决定非幂等方法能不能安全重试。
     pub fn not_sent(&self) -> bool {
-        matches!(self, ServiceError::Connect(_) | ServiceError::BreakerOpen { .. } | ServiceError::Config(_))
+        matches!(
+            self,
+            ServiceError::Connect(_) | ServiceError::BreakerOpen { .. } | ServiceError::Config(_)
+        )
     }
 
     /// 映射成 API 错误：**下游挂了不该是本服务的 500**。
@@ -83,10 +85,9 @@ impl ServiceError {
     pub fn to_api_error(&self) -> ApiError {
         match self {
             ServiceError::Config(m) => ApiError::internal(format!("下游服务配置错误：{m}")),
-            ServiceError::Connect(m) => ApiError::new(
-                Status::SERVICE_UNAVAILABLE,
-                format!("下游服务不可用：{m}"),
-            ),
+            ServiceError::Connect(m) => {
+                ApiError::new(Status::SERVICE_UNAVAILABLE, format!("下游服务不可用：{m}"))
+            }
             ServiceError::Timeout { after } => ApiError::new(
                 Status::GATEWAY_TIMEOUT,
                 format!("下游服务响应超时（{}ms）", after.as_millis()),
@@ -112,10 +113,9 @@ impl ServiceError {
             ServiceError::Status { status, .. } if *status < 500 => {
                 ApiError::new(Status(*status), format!("下游返回 {status}"))
             }
-            ServiceError::Status { status, .. } => ApiError::new(
-                Status::BAD_GATEWAY,
-                format!("下游错误（{status}）"),
-            ),
+            ServiceError::Status { status, .. } => {
+                ApiError::new(Status::BAD_GATEWAY, format!("下游错误（{status}）"))
+            }
         }
     }
 }
@@ -186,18 +186,16 @@ impl ServiceConfig {
 /// 只解析 `http://host[:port][/path]`。https 是显式错误而不是静默降级——
 /// 静默降级成明文会把"以为加密了"变成安全事故。
 fn parse_http_url(url: &str) -> Result<(String, String)> {
-    let rest = url
-        .strip_prefix("http://")
-        .ok_or_else(|| {
-            if url.starts_with("https://") {
-                Error::Config(format!(
-                    "`{url}` 是 https：rsboot 的客户端没有 TLS 栈（不引 rustls）。\
+    let rest = url.strip_prefix("http://").ok_or_else(|| {
+        if url.starts_with("https://") {
+            Error::Config(format!(
+                "`{url}` 是 https：rsboot 的客户端没有 TLS 栈（不引 rustls）。\
                      请走内网明文服务或前置网关"
-                ))
-            } else {
-                Error::Config(format!("`{url}` 必须以 http:// 开头"))
-            }
-        })?;
+            ))
+        } else {
+            Error::Config(format!("`{url}` 必须以 http:// 开头"))
+        }
+    })?;
     let (authority, path) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, ""),
@@ -225,11 +223,7 @@ impl Service {
     pub fn new(cfg: ServiceConfig) -> Arc<Self> {
         let pool = Pool::new(cfg.host.clone(), cfg.max_idle, cfg.connect_timeout);
         let breaker = Breaker::new(cfg.breaker_threshold, cfg.breaker_cooldown);
-        Arc::new(Self {
-            cfg,
-            pool,
-            breaker,
-        })
+        Arc::new(Self { cfg, pool, breaker })
     }
 
     pub fn from_url(name: &str, url: &str) -> Result<Arc<Self>> {
@@ -298,7 +292,10 @@ impl Service {
         let stream = match self.pool.take(self.cfg.timeout) {
             Ok(s) => s,
             Err(e) => {
-                return Attempt::Failed(ServiceError::Connect(format!("{}：{e}", self.cfg.host)), true)
+                return Attempt::Failed(
+                    ServiceError::Connect(format!("{}：{e}", self.cfg.host)),
+                    true,
+                )
             }
         };
         let bytes = req.serialize();
@@ -306,10 +303,7 @@ impl Service {
             // 一个字节都没写出去才是"没送达"；write_all 失败无法区分，
             // 保守按"不确定"处理（非幂等方法因此不会重试）
             let _ = e;
-            return Attempt::Failed(
-                ServiceError::Transport(format!("写请求失败：{e}")),
-                false,
-            );
+            return Attempt::Failed(ServiceError::Transport(format!("写请求失败：{e}")), false);
         }
         // 借用而非 `try_clone`：省一次 fd dup，顺便让读走上协程链路。
         // `BufReader` 在块结束时就 drop，之后 `stream` 才能移交给连接池。
@@ -389,7 +383,10 @@ impl<'a> Call<'a> {
         // 透传 trace：同一链路的日志能用同一个 id 串起来。
         // 调用方显式给了就不覆盖（方便打一个独立的 id 做隔离排查）。
         let mut headers = self.headers;
-        if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("x-request-id")) {
+        if !headers
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("x-request-id"))
+        {
             if let Some(t) = crate::web::exception::current_trace() {
                 headers.push(("x-request-id".into(), t));
             }

@@ -146,13 +146,7 @@ fn push_dec(buf: &mut Vec<u8>, mut v: u64) {
     buf.extend_from_slice(&tmp[i..]);
 }
 
-fn fill_head(
-    buf: &mut Vec<u8>,
-    resp: &Response,
-    close: bool,
-    trace: Option<&[u8]>,
-    chunked: bool,
-) {
+fn fill_head(buf: &mut Vec<u8>, resp: &Response, close: bool, trace: Option<&[u8]>, chunked: bool) {
     let status = resp.status;
 
     // 状态行
@@ -216,7 +210,6 @@ fn fill_head(
         }
     }
     buf.extend_from_slice(b"\r\n");
-
 }
 
 /// 大 body 的阈值：超过它就改走 `writev`，body 不再拷进 head 缓冲。
@@ -328,7 +321,6 @@ impl crate::web::response::ChunkSink for FdSink {
 fn write_all_fd(fd: std::os::raw::c_int, buf: &[u8]) -> io::Result<()> {
     // 非阻塞 fd：`EAGAIN` 时挂到 `POLLOUT` 让出，而不是阻塞 worker
     crate::server::coio::write_fd_all(fd, buf)
-
 }
 
 /// `writev` 一次写出两段，并正确处理部分写。
@@ -477,7 +469,11 @@ mod tests {
     // 只有 body 的写法不同（拼接 vs writev）。这里把两条路径的字节逐一对齐，
     // 小 body 与大 body（跨过 writev 阈值）各测一次。
     #[cfg(unix)]
-    fn drain_fd_path(resp: &crate::web::response::Response, close: bool, head_only: bool) -> Vec<u8> {
+    fn drain_fd_path(
+        resp: &crate::web::response::Response,
+        close: bool,
+        head_only: bool,
+    ) -> Vec<u8> {
         use std::io::Read;
         use std::os::unix::io::AsRawFd;
 
@@ -549,7 +545,8 @@ mod tests {
             super::write_response(&mut want, &resp, false, false, None, false).unwrap();
             let got = drain_fd_path(&resp, false, false);
             assert_eq!(
-                got, want,
+                got,
+                want,
                 "body={size} 时 fd 路径与泛型路径字节不一致（len {} vs {}）",
                 got.len(),
                 want.len()
@@ -613,7 +610,10 @@ mod tests {
     fn no_content_has_no_body_and_no_length() {
         let s = render(&Response::new(Status::NO_CONTENT), false, false);
         assert!(s.contains("204 No Content"));
-        assert!(!s.contains("content-length"), "204 不该带 Content-Length：{s}");
+        assert!(
+            !s.contains("content-length"),
+            "204 不该带 Content-Length：{s}"
+        );
     }
 
     #[test]
@@ -623,7 +623,10 @@ mod tests {
         r.headers.insert("content-length", "999"); // 应被忽略
         let s = render(&r, false, false);
         assert!(s.contains("x-custom: 1\r\n"), "{s}");
-        assert!(s.contains("content-length: 1\r\n"), "长度以实际 body 为准：{s}");
+        assert!(
+            s.contains("content-length: 1\r\n"),
+            "长度以实际 body 为准：{s}"
+        );
         assert!(!s.contains("999"), "{s}");
     }
 

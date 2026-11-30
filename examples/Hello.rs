@@ -30,8 +30,8 @@ fn main() -> rsboot::Result<()> {
     let config = Config::new()
         .set("app.env", "dev")
         .set("http.bind", "127.0.0.1:8000")
-        .set("http.envelope", "true")        // 打开统一响应体
-        .set("http.docs", "true")            // 打开 /docs 与 /openapi.json
+        .set("http.envelope", "true") // 打开统一响应体
+        .set("http.docs", "true") // 打开 /docs 与 /openapi.json
         .set("http.cors.allow_origin", "http://localhost:5173") // 前端 dev server
         // 收到 SIGTERM 后再当 1 秒"跛鸭"（prod 默认 5 秒），
         // 这段时间 /ready 已经返回 503，可以从容摘流量
@@ -73,7 +73,10 @@ fn main() -> rsboot::Result<()> {
             RouteDoc::new("打招呼")
                 .tag("示例")
                 .describe("返回一句问候，用来验证路径参数提取")
-                .param(ParamDoc::path("name", serde_json::json!({ "type": "string" })))
+                .param(ParamDoc::path(
+                    "name",
+                    serde_json::json!({ "type": "string" }),
+                ))
                 .response(serde_json::json!({ "type": "string" }))
                 .error(400, "路径参数不合法"),
         )
@@ -90,17 +93,20 @@ fn main() -> rsboot::Result<()> {
         })
         .unwrap()
         // 查库：Context 里每个 worker 都有自己的一份连接
-        .get("/api/users", |req, ctx: &Context| -> Result<Response, ApiError> {
-            let n = ctx
-                .with_db(|s| {
-                    s.fetch(rsbatis::Sql::raw("SELECT 1"))
-                        .map(|rows| rows.len())
-                        .map_err(rsboot::Error::Driver)
-                })
-                // 数据库错误一律 500 + 笼统文案：SQL 原文只进日志，不回给客户端
-                .map_err(ApiError::internal)?;
-            Ok(Api(serde_json::json!({ "rows": n })).respond(req))
-        })
+        .get(
+            "/api/users",
+            |req, ctx: &Context| -> Result<Response, ApiError> {
+                let n = ctx
+                    .with_db(|s| {
+                        s.fetch(rsbatis::Sql::raw("SELECT 1"))
+                            .map(|rows| rows.len())
+                            .map_err(rsboot::Error::Driver)
+                    })
+                    // 数据库错误一律 500 + 笼统文案：SQL 原文只进日志，不回给客户端
+                    .map_err(ApiError::internal)?;
+                Ok(Api(serde_json::json!({ "rows": n })).respond(req))
+            },
+        )
         .unwrap();
 
     println!("监听 http://127.0.0.1:8000，Ctrl+C / SIGTERM 优雅退出");

@@ -12,13 +12,12 @@
 //! 每个 worker 一个 `Client`，也就一个 jar——会话天然按线程隔离，
 //! 不会出现两个 worker 共用一半登录态的情况。
 
+use std::collections::HashMap;
+use std::time::{Duration, SystemTime};
+
 #[path = "Jar.rs"]
 pub mod jar;
 pub use jar::Jar;
-
-use std::collections::HashMap;
-
-use std::time::{Duration, SystemTime};
 
 /// 一个 cookie。字段名对着 RFC 6265 的属性名，不做本地化缩写。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,25 +188,20 @@ mod tests {
         // 正向 Max-Age
         assert!(j.store("a.com", "u=1; Max-Age=60", now()));
         assert!(j.header_for("a.com", "/", false, now()).is_some());
-        assert_eq!(j.header_for("a.com", "/", false, now() + Duration::from_secs(61)), None);
+        assert_eq!(
+            j.header_for("a.com", "/", false, now() + Duration::from_secs(61)),
+            None
+        );
     }
 
     #[test]
     fn expires_header_is_parsed() {
         let mut j = Jar::new();
-        j.store(
-            "a.com",
-            "e=1; Expires=Wed, 21 Oct 2015 07:28:00 GMT",
-            now(),
-        );
+        j.store("a.com", "e=1; Expires=Wed, 21 Oct 2015 07:28:00 GMT", now());
         // 2015 已经过去了：这条应当被当成"立即删除"，不存
         assert_eq!(j.len(), 0);
 
-        j.store(
-            "a.com",
-            "f=1; Expires=Mon, 01 Jan 2035 00:00:00 GMT",
-            now(),
-        );
+        j.store("a.com", "f=1; Expires=Mon, 01 Jan 2035 00:00:00 GMT", now());
         assert!(j.header_for("a.com", "/", false, now()).is_some());
     }
 

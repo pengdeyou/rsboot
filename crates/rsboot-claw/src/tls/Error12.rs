@@ -14,6 +14,17 @@
 //! 记录层的 nonce/AAD 布局不同（1.2 的 GCM 要显式 nonce，AAD 带 seq）。
 //! 剩下都是"消息顺序不同"，照 RFC 抄即可。
 
+use std::io::{Read, Write};
+use std::net::TcpStream;
+
+use super::chain;
+use super::der::{DerError, Reader};
+use super::ec;
+use super::rsa;
+use super::sha256::{hmac_sha256, sha256};
+use super::x25519;
+use super::x509::{self, Cert};
+
 #[path = "Suite12.rs"]
 pub mod suite12;
 pub use suite12::Suite12;
@@ -23,24 +34,6 @@ pub use key12::Key12;
 #[path = "HandshakeResult.rs"]
 pub mod handshake_result;
 pub use handshake_result::HandshakeResult;
-
-use std::io::{Read, Write};
-
-use std::net::TcpStream;
-
-use super::chain;
-
-use super::der::{DerError, Reader};
-
-use super::ec;
-
-use super::rsa;
-
-use super::sha256::{hmac_sha256, sha256};
-
-use super::x25519;
-
-use super::x509::{self, Cert};
 
 // 套件编号
 pub const ECDHE_ECDSA_AES128_GCM_SHA256: u16 = 0xc02b;
@@ -242,7 +235,11 @@ pub fn handshake(
                 ));
             }
             CT_CHANGE_CIPHER_SPEC => continue, // 这里出现 CCS 不合规，但别炸
-            _ => return Err(Error12::Protocol("unexpected record while waiting ServerHelloDone")),
+            _ => {
+                return Err(Error12::Protocol(
+                    "unexpected record while waiting ServerHelloDone",
+                ))
+            }
         }
     }
 
@@ -250,12 +247,15 @@ pub fn handshake(
         server_point.ok_or(Error12::Protocol("server did not send ECDHE key exchange"))?;
 
     // ---- 证书链与主机名（与 1.3 同一套强制校验）
-    let leaf = certs.first().cloned().ok_or(Error12::Cert("no leaf certificate"))?;
+    let leaf = certs
+        .first()
+        .cloned()
+        .ok_or(Error12::Cert("no leaf certificate"))?;
     let inters: Vec<Cert> = certs.into_iter().skip(1).collect();
     chain::verify(&leaf, &inters, roots, host).map_err(|e| Error12::Cert(e.as_str()))?;
 
     // ---- 临时密钥对与共享密钥
-    let (our_priv, our_point, pms) = match group {
+    let (_our_priv, our_point, pms) = match group {
         GROUP_X25519 => {
             let mut k = [0u8; 32];
             k.copy_from_slice(&crate::tls::handshake::random_bytes(32));
@@ -274,7 +274,11 @@ pub fn handshake(
                 .ok_or(Error12::Protocol("peer ECDHE point is not on the curve"))?;
             (k.0, k.1, pms)
         }
-        _ => return Err(Error12::Protocol("server picked an ECDHE group we did not offer")),
+        _ => {
+            return Err(Error12::Protocol(
+                "server picked an ECDHE group we did not offer",
+            ))
+        }
     };
 
     let cke_body = {
@@ -390,7 +394,11 @@ pub fn handshake(
 fn hs_msg(typ: u8, body: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(4 + body.len());
     out.push(typ);
-    out.extend_from_slice(&[(body.len() >> 16) as u8, (body.len() >> 8) as u8, body.len() as u8]);
+    out.extend_from_slice(&[
+        (body.len() >> 16) as u8,
+        (body.len() >> 8) as u8,
+        body.len() as u8,
+    ]);
     out.extend_from_slice(body);
     out
 }
@@ -437,7 +445,9 @@ fn parse_ske(body: &[u8], certs: &[Cert], prefix: &[u8]) -> Result12<(u16, Vec<u
     let slen = u16::from_be_bytes([r.next_u8()?, r.next_u8()?]) as usize;
     let sig = r.take(slen)?.to_vec();
 
-    let leaf = certs.first().ok_or(Error12::Cert("ServerKeyExchange before Certificate"))?;
+    let leaf = certs
+        .first()
+        .ok_or(Error12::Cert("ServerKeyExchange before Certificate"))?;
     if !verify_sig(leaf, scheme, &input, &sig)? {
         return Err(Error12::Cert("ServerKeyExchange signature does not verify"));
     }
@@ -481,7 +491,11 @@ fn verify_sig(leaf: &Cert, scheme: u16, input: &[u8], sig: &[u8]) -> Result12<bo
                 ))
             }
         },
-        _ => return Err(Error12::Protocol("server chose a signature algorithm we did not offer")),
+        _ => {
+            return Err(Error12::Protocol(
+                "server chose a signature algorithm we did not offer",
+            ))
+        }
     };
     Ok(ok)
 }

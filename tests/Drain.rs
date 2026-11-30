@@ -103,7 +103,9 @@ fn drain_keeps_serving_then_closes_with_503() {
         let router = Router::new()
             .get("/state", |_, ctx: &Context| {
                 // handler 读的是主线程写的那个状态，不是自己猜的
-                let guard = ctx.state::<ServeStatus>().expect("Context 应注入 ServeStatus");
+                let guard = ctx
+                    .state::<ServeStatus>()
+                    .expect("Context 应注入 ServeStatus");
                 let name = match guard.state() {
                     ServeState::Serving => "serving",
                     ServeState::Draining => "draining",
@@ -139,7 +141,10 @@ fn drain_keeps_serving_then_closes_with_503() {
         during.starts_with("HTTP/1.1 200"),
         "跛鸭期必须还能服务（LB 还在摘流量）：{during}"
     );
-    assert!(during.contains("draining"), "跛鸭期状态应为 draining：{during}");
+    assert!(
+        during.contains("draining"),
+        "跛鸭期状态应为 draining：{during}"
+    );
 
     // 等过 drain 预算（1s）+ 余量。关闭期只对**已建立的连接**给 503，
     // 新连接连不上是正常的（accept 已停），所以这里必须复用第一条连接。

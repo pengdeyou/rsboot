@@ -35,7 +35,6 @@
 //! ```
 
 #[path = "Cookie.rs"]
-
 pub mod cookies;
 #[path = "UrlFilter.rs"]
 pub mod filter;
@@ -43,10 +42,10 @@ pub mod filter;
 pub mod frontier;
 #[path = "Link.rs"]
 pub mod html;
-#[path = "Markdown.rs"]
-pub mod md;
 #[path = "HttpError.rs"]
 pub mod http;
+#[path = "Markdown.rs"]
+pub mod md;
 #[path = "Middleware.rs"]
 pub mod middleware;
 #[path = "Pipeline.rs"]
@@ -69,9 +68,9 @@ pub use cookies::{Cookie, Jar};
 pub use filter::{Pattern, UrlFilter};
 pub use frontier::{Frontier, Item, Pop, Push};
 pub use html::{scan, Document, Link};
-pub use pipeline::{CollectSink, JsonlSink, Sink};
 pub use http::Client;
 pub use middleware::{Action, Middleware, RetryPolicy, RotateUserAgent, StaticHeaders};
+pub use pipeline::{CollectSink, JsonlSink, Sink};
 pub use robots::Robots;
 pub use sitemap::Sitemap;
 pub use url::Url;
@@ -154,12 +153,7 @@ impl Page {
         s.push_str(",\"ms\":");
         s.push_str(&format!("{:.1}", self.elapsed.as_secs_f64() * 1000.0));
         s.push_str(",\"text\":");
-        let text: String = self
-            .doc
-            .text
-            .chars()
-            .take(Self::JSON_TEXT_LIMIT)
-            .collect();
+        let text: String = self.doc.text.chars().take(Self::JSON_TEXT_LIMIT).collect();
         s.push_str(&json_string(&text));
         s.push('}');
         s
@@ -537,10 +531,7 @@ impl Crawler {
             ),
         };
 
-        frontier
-            .lock()
-            .unwrap()
-            .set_max_per_host(self.max_per_host);
+        frontier.lock().unwrap().set_max_per_host(self.max_per_host);
 
         let counters = Mutex::new(Counters::default());
 
@@ -642,7 +633,10 @@ impl Crawler {
                                 continue;
                             }
                             if let Some(d) = rules.crawl_delay {
-                                frontier.lock().unwrap().set_host_delay(&item.url.host_header(), d);
+                                frontier
+                                    .lock()
+                                    .unwrap()
+                                    .set_host_delay(&item.url.host_header(), d);
                             }
                         }
 
@@ -792,7 +786,8 @@ impl Crawler {
                                 continue;
                             };
                             if cfg.same_host_only
-                                && (u.host != page.url.host || u.real_port() != page.url.real_port())
+                                && (u.host != page.url.host
+                                    || u.real_port() != page.url.real_port())
                             {
                                 continue;
                             }
@@ -910,7 +905,11 @@ impl Crawler {
                 .iter()
                 .map(|(s, _)| (s.host.clone(), s.real_port()))
                 .collect();
-            out.retain(|u| hosts.iter().any(|(h, p)| *h == u.host && *p == u.real_port()));
+            out.retain(|u| {
+                hosts
+                    .iter()
+                    .any(|(h, p)| *h == u.host && *p == u.real_port())
+            });
         }
         out
     }

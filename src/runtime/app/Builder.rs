@@ -4,8 +4,8 @@
 //! 不知道别的设置会怎么配（"热更白名单指向不存在的键"这种问题只有最后才看得出来）。
 
 use std::collections::HashSet;
-use std::sync::Arc;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::config::layered;

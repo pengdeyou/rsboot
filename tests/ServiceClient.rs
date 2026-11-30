@@ -188,7 +188,14 @@ fn downstream_4xx_is_passed_through() {
 
     let a = svc.get("/missing").send().unwrap();
     assert_eq!(a.status, 404, "4xx 是业务结果，不该变成 502");
-    assert_eq!(a.json::<serde_json::Value>().unwrap_err().to_api_error().status.0, 404);
+    assert_eq!(
+        a.json::<serde_json::Value>()
+            .unwrap_err()
+            .to_api_error()
+            .status
+            .0,
+        404
+    );
 }
 
 #[test]
@@ -247,4 +254,3 @@ fn json_roundtrip() {
         .unwrap();
     assert_eq!(got, Echo { a: 7 });
 }
-

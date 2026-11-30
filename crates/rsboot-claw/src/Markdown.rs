@@ -474,13 +474,16 @@ mod tests {
 
     #[test]
     fn table_rows_are_pipes() {
-        let md = to_markdown("<table><tr><th>名</th><th>值</th></tr><tr><td>a</td><td>1</td></tr></table>");
+        let md = to_markdown(
+            "<table><tr><th>名</th><th>值</th></tr><tr><td>a</td><td>1</td></tr></table>",
+        );
         assert_eq!(md, "| 名 | 值 |\n\n| a | 1 |");
     }
 
     #[test]
     fn blockquote_nests() {
-        let md = to_markdown("<blockquote><p>外</p><blockquote><p>内</p></blockquote></blockquote>");
+        let md =
+            to_markdown("<blockquote><p>外</p><blockquote><p>内</p></blockquote></blockquote>");
         assert_eq!(md, "> 外\n\n> > 内");
     }
 

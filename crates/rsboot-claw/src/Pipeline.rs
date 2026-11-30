@@ -8,6 +8,15 @@
 //! 这是零依赖能做到的最小可用落盘格式（CSV 会被正文里的逗号和换行毁掉，
 //! 自定义分隔符又没人认）。
 
+use std::fs::File;
+use std::io::Write;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+
+use crate::url::Url;
+use crate::Page;
+
 #[path = "Sink.rs"]
 pub mod sink;
 pub use sink::Sink;
@@ -17,20 +26,6 @@ pub use jsonl_sink::JsonlSink;
 #[path = "CollectSink.rs"]
 pub mod collect_sink;
 pub use collect_sink::CollectSink;
-
-use std::fs::File;
-
-use std::io::Write;
-
-use std::path::Path;
-
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-use std::sync::Mutex;
-
-use crate::url::Url;
-
-use crate::Page;
 
 #[cfg(test)]
 mod tests {

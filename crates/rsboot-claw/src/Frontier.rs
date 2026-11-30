@@ -9,6 +9,14 @@
 //! 队头卡住全场都得等；分桶后可以跳过还没到点的站去抓别的站，
 //! 只有在**所有**站都没到点时才真睡。
 
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::fs::{File, OpenOptions};
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use crate::url::Url;
+
 #[path = "Item.rs"]
 pub mod item;
 pub use item::Item;
@@ -18,18 +26,6 @@ pub use push::Push;
 #[path = "Pop.rs"]
 pub mod pop;
 pub use pop::Pop;
-
-use std::collections::{HashMap, HashSet, VecDeque};
-
-use std::fs::{File, OpenOptions};
-
-use std::io::{BufRead, BufReader, Write};
-
-use std::path::Path;
-
-use std::time::{Duration, Instant};
-
-use crate::url::Url;
 
 struct Bucket {
     items: VecDeque<Item>,

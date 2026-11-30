@@ -5,9 +5,7 @@ use super::*;
 #[repr(C)]
 
 pub struct Task {
-
     /// 保存的栈指针。切换只认它。
-
     pub sp: Cell<*mut u8>,
 
     pub(crate) stack: Cell<Option<StackSlot>>,
@@ -17,23 +15,17 @@ pub struct Task {
     pub(crate) entry: Cell<Option<Box<dyn FnOnce()>>>,
 
     /// `sleep` 的到期时刻，由 worker 在协程完整让出后读取并登记定时器
-
     pub deadline: Cell<Option<Instant>>,
 
     /// 归属 worker。协程**绝不允许跨线程**：它可能正借用着 `!Send` 的 `Context`。
-
     pub owner: usize,
-
 }
 
 impl Task {
-
     pub fn new(f: impl FnOnce() + 'static, owner: usize) -> *mut Task {
-
         let slot = take_stack();
 
         let task = Box::into_raw(Box::new(Task {
-
             sp: Cell::new(std::ptr::null_mut()),
 
             stack: Cell::new(Some(slot)),
@@ -45,15 +37,11 @@ impl Task {
             deadline: Cell::new(None),
 
             owner,
-
         }));
-
-
 
         let slot_ptr = unsafe { (*task).stack.take().expect("栈已就位") };
 
         unsafe {
-
             let hi = slot_ptr.ptr.add(STACK_SIZE) as usize;
 
             let mut p = hi;
@@ -89,26 +77,18 @@ impl Task {
             (*task).sp.set(p as *mut u8);
 
             (*task).stack.set(Some(slot_ptr));
-
         }
 
         task
-
     }
-
-
 
     /// # Safety
 
     /// `from` 必须是本线程上一个稳定存在的 `*mut u8` 槽位（切换会把当前 rsp 写进去）。
 
     pub unsafe fn resume(&self, from: *mut *mut u8) {
-
         unsafe { rsw_save_switch(from, self.sp.get()) };
-
     }
-
-
 
     /// 在协程内调用：保存现场、切到 `to`。
 
@@ -123,17 +103,10 @@ impl Task {
     /// `to` 必须是某个已暂停协程（或本 worker）保存的合法栈指针。
 
     pub unsafe fn suspend(&self, to: *const u8) {
-
         unsafe { rsw_save_switch(self.sp.as_ptr(), to) };
-
     }
-
-
 
     pub fn is_done(&self) -> bool {
-
         self.state.get() == TaskState::Done
-
     }
-
 }

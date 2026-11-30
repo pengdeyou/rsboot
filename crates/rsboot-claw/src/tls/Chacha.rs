@@ -28,12 +28,7 @@ fn init(key: &[u8; 32], counter: u32, nonce: &[u8; 12]) -> [u32; 16] {
     s[2] = 0x7962_2d32; // "2-by"
     s[3] = 0x6b20_6574; // "te k"
     for i in 0..8 {
-        s[4 + i] = u32::from_le_bytes([
-            key[i * 4],
-            key[i * 4 + 1],
-            key[i * 4 + 2],
-            key[i * 4 + 3],
-        ]);
+        s[4 + i] = u32::from_le_bytes([key[i * 4], key[i * 4 + 1], key[i * 4 + 2], key[i * 4 + 3]]);
     }
     s[12] = counter;
     for i in 0..3 {
@@ -200,8 +195,8 @@ pub fn poly1305(key: &[u8; 32], msg: &[u8]) -> [u8; 16] {
         + ((hh[3] as u128) << 78)
         + ((hh[4] as u128) << 104);
     let s = u128::from_le_bytes([
-        key[16], key[17], key[18], key[19], key[20], key[21], key[22], key[23], key[24],
-        key[25], key[26], key[27], key[28], key[29], key[30], key[31],
+        key[16], key[17], key[18], key[19], key[20], key[21], key[22], key[23], key[24], key[25],
+        key[26], key[27], key[28], key[29], key[30], key[31],
     ]);
     let out = acc.wrapping_add(s);
     out.to_le_bytes()
@@ -341,14 +336,20 @@ only one tip for the future, sunscreen would be it.";
             0x41, 0x49, 0xf5, 0x1b,
         ];
         let msg = b"Cryptographic Forum Research Group";
-        assert_eq!(hex(&poly1305(&key, msg)), "a8061dc1305136c6c22b8baf0c0127a9");
+        assert_eq!(
+            hex(&poly1305(&key, msg)),
+            "a8061dc1305136c6c22b8baf0c0127a9"
+        );
     }
 
     #[test]
     fn nonce_xors_the_sequence_number() {
         let iv = [0u8; 12];
         assert_eq!(nonce_from_iv(&iv, 1)[11], 1);
-        assert_eq!(nonce_from_iv(&iv, 0x0102_0304_0506_0708)[4..], [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(
+            nonce_from_iv(&iv, 0x0102_0304_0506_0708)[4..],
+            [1, 2, 3, 4, 5, 6, 7, 8]
+        );
         let iv = [0xffu8; 12];
         assert_eq!(nonce_from_iv(&iv, 0)[..], [0xff; 12]);
     }
@@ -361,5 +362,4 @@ only one tip for the future, sunscreen would be it.";
         assert_eq!(ct.len(), 16);
         assert_eq!(open(&key, &nonce, b"aad", &ct).unwrap(), Vec::<u8>::new());
     }
-
 }

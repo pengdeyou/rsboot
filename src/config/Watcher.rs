@@ -10,26 +10,21 @@
 //! 4. **mtime 轮询，不用 inotify**：零依赖、跨平台一致；配置变更频率极低，
 //!    1 秒延迟可接受，换来不用处理"文件被 rename/mv 时事件丢失"这一堆坑。
 
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, RwLock};
+use std::thread::JoinHandle;
+use std::time::{Duration, SystemTime};
+
+use crate::config::layered;
+use crate::config::Config;
+
 #[path = "ReloadEvent.rs"]
 pub mod reload_event;
 pub use reload_event::ReloadEvent;
 #[path = "ReloadSpec.rs"]
 pub mod reload_spec;
 pub use reload_spec::ReloadSpec;
-
-use std::path::{Path, PathBuf};
-
-use std::sync::atomic::{AtomicBool, Ordering};
-
-use std::sync::{Arc, RwLock};
-
-use std::thread::JoinHandle;
-
-use std::time::{Duration, SystemTime};
-
-use crate::config::layered;
-
-use crate::config::Config;
 
 /// 持有它就相当于"热加载开着"，`Drop` 即停。
 pub struct Watcher {
@@ -215,7 +210,10 @@ mod tests {
         let fresh = cfg(&[("database.default", "b")]);
         let (merged, ev) = plan(&old, &fresh, &["log.*".to_string()]);
         assert_eq!(merged.get("database.default"), Some("a"));
-        assert_eq!(ev, ReloadEvent::NeedsRestart(vec!["database.default".to_string()]));
+        assert_eq!(
+            ev,
+            ReloadEvent::NeedsRestart(vec!["database.default".to_string()])
+        );
     }
 
     #[test]
@@ -239,7 +237,10 @@ mod tests {
         assert!(hot_match(&hot, "log.level"));
         assert!(hot_match(&hot, "http.cors.allow_origin"));
         assert!(!hot_match(&hot, "http.bind"));
-        assert!(!hot_match(&hot, "logs.level"), "前缀必须按段边界，不是纯字符串前缀");
+        assert!(
+            !hot_match(&hot, "logs.level"),
+            "前缀必须按段边界，不是纯字符串前缀"
+        );
         assert!(hot_match(&["*".to_string()], "anything"));
         assert!(!hot_match(&[], "anything"));
     }

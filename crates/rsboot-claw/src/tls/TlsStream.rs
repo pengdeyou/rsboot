@@ -4,15 +4,15 @@ use super::*;
 
 /// 握手完成后的连接。`Read`/`Write` 直接收发明文应用数据。
 pub struct TlsStream {
-    pub(crate) stream: TcpStream,
-    pub(crate) read: RecordKey,
-    pub(crate) write: RecordKey,
-    pub(crate) read_seq: u64,
-    pub(crate) write_seq: u64,
+    stream: TcpStream,
+    read: RecordKey,
+    write: RecordKey,
+    read_seq: u64,
+    write_seq: u64,
     /// 已解密但还没被 read() 取走的数据
-    pub(crate) pending: Vec<u8>,
+    pending: Vec<u8>,
     /// 对端发过 close_notify（或被当成 EOF），之后 read() 一律返回 0
-    pub(crate) eof: bool,
+    eof: bool,
 }
 
 impl TlsStream {
@@ -30,7 +30,11 @@ impl TlsStream {
         Self::handshake(stream, host, roots)
     }
 
-    pub fn handshake(mut stream: TcpStream, host: &str, roots: Option<&[Cert]>) -> Result<TlsStream> {
+    pub fn handshake(
+        mut stream: TcpStream,
+        host: &str,
+        roots: Option<&[Cert]>,
+    ) -> Result<TlsStream> {
         let (r, w, rseq, wseq) = Self::perform_handshake(&mut stream, host, roots)?;
         Ok(TlsStream {
             stream,
@@ -52,7 +56,8 @@ impl TlsStream {
         let roots: &[Cert] = match roots {
             Some(r) => r,
             None => {
-                roots_owned = x509::system_roots().map_err(|_| TlsError::Cert("no system CA bundle"))?;
+                roots_owned =
+                    x509::system_roots().map_err(|_| TlsError::Cert("no system CA bundle"))?;
                 &roots_owned
             }
         };
@@ -90,7 +95,10 @@ impl TlsStream {
                 }
                 CT_ALERT => {
                     let mut r = Reader::new(&content);
-                    return Err(TlsError::Alert(r.next_u8().unwrap_or(0), r.next_u8().unwrap_or(0)));
+                    return Err(TlsError::Alert(
+                        r.next_u8().unwrap_or(0),
+                        r.next_u8().unwrap_or(0),
+                    ));
                 }
                 _ => return Err(TlsError::Protocol("unexpected record during handshake")),
             }
@@ -218,14 +226,7 @@ impl TlsStream {
                         let pre = sha256::sha256(&transcript);
                         transcript.extend_from_slice(&msg);
                         let body = &msg[4..];
-                        verify_certificate_verify(
-                            body,
-                            leaf.as_ref(),
-                            &inters,
-                            roots,
-                            host,
-                            &pre,
-                        )?;
+                        verify_certificate_verify(body, leaf.as_ref(), &inters, roots, host, &pre)?;
                     }
                     HS_FINISHED => {
                         // Finished 的 MAC 覆盖的是"Finished 之前"的转录，
@@ -259,7 +260,10 @@ impl TlsStream {
             }
             if ct == CT_ALERT {
                 let mut r = Reader::new(&content);
-                return Err(TlsError::Alert(r.next_u8().unwrap_or(0), r.next_u8().unwrap_or(0)));
+                return Err(TlsError::Alert(
+                    r.next_u8().unwrap_or(0),
+                    r.next_u8().unwrap_or(0),
+                ));
             }
             hs_buf.extend_from_slice(&content);
         }
@@ -328,7 +332,10 @@ impl Read for TlsStream {
                     }
                     Err(TlsError::Io(e)) => return Err(e),
                     Err(e) => {
-                        return Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::Other,
+                            e.to_string(),
+                        ))
                     }
                 }
             }
@@ -347,14 +354,25 @@ impl Write for TlsStream {
         while off < buf.len() {
             let n = (buf.len() - off).min(16384);
             let seq = self.write_seq;
-            let res = write_encrypted(&mut self.stream, &self.write, seq, CT_APPLICATION_DATA, &buf[off..off + n]);
+            let res = write_encrypted(
+                &mut self.stream,
+                &self.write,
+                seq,
+                CT_APPLICATION_DATA,
+                &buf[off..off + n],
+            );
             match res {
                 Ok(()) => {
                     self.write_seq += 1;
                     off += n;
                 }
                 Err(TlsError::Io(e)) => return Err(e),
-                Err(e) => return Err(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())),
+                Err(e) => {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::Other,
+                        e.to_string(),
+                    ))
+                }
             }
         }
         Ok(buf.len())

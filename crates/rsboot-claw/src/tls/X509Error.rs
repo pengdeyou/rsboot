@@ -6,6 +6,10 @@
 //!
 //! 时间一律换成 UTC 秒数再比较——字符串比时间戳的坑（格式、时区）太多。
 
+use super::der::{self, Reader};
+
+use core::fmt;
+
 #[path = "SigAlg.rs"]
 pub mod sig_alg;
 pub use sig_alg::SigAlg;
@@ -15,10 +19,6 @@ pub use pub_key::PubKey;
 #[path = "Cert.rs"]
 pub mod cert;
 pub use cert::Cert;
-
-use super::der::{self, Reader};
-
-use core::fmt;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct X509Error(pub &'static str);
@@ -53,7 +53,9 @@ fn match_dns(pattern: &str, host: &str) -> bool {
 /// 解析一张 DER 证书。
 pub fn parse(der: &[u8]) -> Result<Cert> {
     let mut top = Reader::new(der);
-    let body = top.want(0x30).map_err(|_| X509Error("certificate is not a SEQUENCE"))?;
+    let body = top
+        .want(0x30)
+        .map_err(|_| X509Error("certificate is not a SEQUENCE"))?;
     let mut c = Reader::new(body);
 
     // ---- TBSCertificate（要保存含 tag 的原始字节）
@@ -138,9 +140,7 @@ pub fn parse(der: &[u8]) -> Result<Cert> {
                             match t {
                                 // [2] dNSName（IA5String，隐式标签）
                                 0x82 => {
-                                    if let Ok(s) =
-                                        core::str::from_utf8(content)
-                                    {
+                                    if let Ok(s) = core::str::from_utf8(content) {
                                         dns_names.push(s.to_ascii_lowercase());
                                     }
                                 }

@@ -34,9 +34,8 @@ impl App {
                     dir
                 )));
             }
-            let found = rsbatis::from_dir(&p).map_err(|e| {
-                Error::Config(format!("读取迁移目录 {} 失败：{e}", p.display()))
-            })?;
+            let found = rsbatis::from_dir(&p)
+                .map_err(|e| Error::Config(format!("读取迁移目录 {} 失败：{e}", p.display())))?;
             all.extend(found);
         }
         if all.is_empty() {

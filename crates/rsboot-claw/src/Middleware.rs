@@ -20,6 +20,11 @@
 //! 还要处理 `407` 认证，是另一套东西；零依赖下先不做，需要时自己实现一个
 //! `Middleware` 也做不到（它只能改头，改不了连接目标），得在 `Client` 外面套。
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use crate::http::Error;
+use crate::url::Url;
+
 #[path = "Action.rs"]
 pub mod action;
 pub use action::Action;
@@ -32,12 +37,6 @@ pub use rotate_user_agent::RotateUserAgent;
 #[path = "StaticHeaders.rs"]
 pub mod static_headers;
 pub use static_headers::StaticHeaders;
-
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-use crate::http::Error;
-
-use crate::url::Url;
 
 /// 一个中间件。三个方法都有默认实现（`Continue`），实现时只覆盖需要的那个。
 pub trait Middleware: Send + Sync {

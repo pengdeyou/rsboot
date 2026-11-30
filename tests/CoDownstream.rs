@@ -12,9 +12,7 @@
 use rsboot::server::conn::Limits;
 use rsboot::web::response::Response;
 use rsboot::web::route::Router;
-use rsboot::{
-    ApiError, Config, Context, Environment, Server, Service, ServiceRegistry,
-};
+use rsboot::{ApiError, Config, Context, Environment, Server, Service, ServiceRegistry};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
