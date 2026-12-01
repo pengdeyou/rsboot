@@ -412,9 +412,10 @@ pub mod request;
 （`cargo test --test Co`、`cargo run --example Hello`）。
 
 这条约定由 `scripts/check_file_names.py` 强制（CI 里跑）：文件名 PascalCase、
-文件内必须有同名类型、`#[path]` 挂载的模块名必须 snake_case。模块聚合文件
-（`runtime/app/Lifecycle.rs`、`server/Worker.rs`、`mn/Co.rs`、`claw/Markdown.rs`）
-在脚本里有带理由的白名单。
+文件内必须有同名类型、一个文件只允许一个 `pub` 类型（一类一文件）、`#[path]`
+挂载的模块名必须 snake_case。模块聚合文件（`runtime/app/Lifecycle.rs`、
+`server/Worker.rs`、`mn/Co.rs`、`claw/Markdown.rs`）与按平台分写的
+`server/PollSet.rs` 在脚本里有带理由的白名单。
 
 ## Design highlights
 1. **No third-party runtime.** HTTP/1.1 parsing, keep-alive connection handling, `writev` batching, the poll loop and the M:N scheduler are all in-tree. The dependency list is serde-level, not tokio-level. Fewer moving parts, no version-lock to an async runtime's internals.

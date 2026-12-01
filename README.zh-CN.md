@@ -401,9 +401,10 @@ pub mod request;
 test/example 目标名随之变成 `cargo test --test Co`、`cargo run --example Hello`。
 
 这条约定不是口头约定：`scripts/check_file_names.py` 会检查文件名是否 PascalCase、
-文件里有没有同名顶层类型、`#[path]` 挂载的模块标识符是否 snake_case，CI 里当
-失败项跑。模块聚合文件（`runtime/app/Lifecycle.rs`、`server/Worker.rs`、
-`server/mn/Co.rs`、`claw/Markdown.rs`）在脚本里带理由单独白名单。
+文件里有没有同名顶层类型、一个文件里有没有多个 `pub` 类型（一类一文件）、
+`#[path]` 挂载的模块标识符是否 snake_case，CI 里当失败项跑。模块聚合文件
+（`runtime/app/Lifecycle.rs`、`server/Worker.rs`、`server/mn/Co.rs`、
+`claw/Markdown.rs`）与按平台分写的 `server/PollSet.rs` 在脚本里带理由白名单。
 
 ## 设计亮点
 

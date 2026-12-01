@@ -2,14 +2,14 @@
 """检查「文件名 = 该文件主类型名（PascalCase）」这条约定。
 
 约定本身写在 README（源码文件命名）一节里，这里只是把它变成可执行的检查，
-免得后来新增的文件慢慢漂回去。三道检查：
+免得后来新增的文件慢慢漂回去。四道检查：
 
 1. `src/`、`tests/`、`benches/`、`examples/` 下的 `.rs` 文件名首字母必须大写
    （`lib.rs`、`main.rs`、`mod.rs` 例外，它们是 Cargo/rustc 认的名字）。
-2. 文件里定义了顶层 `struct`/`enum`/`trait`/`union` 时，文件名必须等于其中之一
-   ——允许一个文件放多个类型（例如 `PollSet` 里 unix/windows 各一份 `Waker`），
-   但至少得有一个跟文件名同名。
-3. 每个 `#[path = "Xxx.rs"] mod yyy` 里的模块标识符必须是 snake_case，且目标文件
+2. 文件里定义了顶层 `struct`/`enum`/`trait`/`union` 时，文件名必须等于其中之一。
+3. 一类一文件：`src/` 下一个文件里 `pub` 的顶层类型只能有一个（`pub(crate)` 等
+   内部可见性不算）。模块文件（`lib.rs`/`mod.rs`/`main.rs`）天然是聚合的，不查。
+4. 每个 `#[path = "Xxx.rs"] mod yyy` 里的模块标识符必须是 snake_case，且目标文件
    真实存在；普通 `mod yyy` 同理。
 
 用法：python3 scripts/check_file_names.py [仓库根目录]
@@ -35,8 +35,20 @@ AGGREGATE_FILES = {
     "crates/rsboot-claw/src/Markdown.rs",
 }
 
+# 「一类一文件」的例外：同一个类型按平台各写一份（unix/kqueue、windows/IOCP），
+# 拆成两个文件反而要各自维护 `#[cfg]` 挂载。
+MULTI_TYPE_FILES = {
+    # `Waker`/`PollSet` 在 unix 与 windows 各一份实现，共处一个 `#[cfg]` 家族
+    "src/server/PollSet.rs",
+}
+
 TYPE_RE = re.compile(
     r"^[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?(?:unsafe[ \t]+)?"
+    r"(?:struct|enum|trait|union)[ \t]+([A-Za-z_][A-Za-z0-9_]*)",
+    re.M,
+)
+PUB_TYPE_RE = re.compile(
+    r"^[ \t]*pub[ \t]+(?:unsafe[ \t]+)?"
     r"(?:struct|enum|trait|union)[ \t]+([A-Za-z_][A-Za-z0-9_]*)",
     re.M,
 )
@@ -154,6 +166,12 @@ def check(root):
                 # 源码树才要求"文件名 = 主类型名"。
                 if not in_src or rel.replace(os.sep, "/") in AGGREGATE_FILES:
                     continue
+
+                publics = PUB_TYPE_RE.findall(masked)
+                if len(publics) > 1 and rel.replace(os.sep, "/") not in MULTI_TYPE_FILES:
+                    problems.append(
+                        f"{rel}: 一类一文件，但这里有多个 pub 类型 {sorted(publics)}"
+                    )
 
                 types = set(TYPE_RE.findall(masked))
                 if types and stem not in types:
