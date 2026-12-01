@@ -162,9 +162,7 @@ impl PathTemplate {
         let mut params = Vec::with_capacity(self.param_count);
         let mut parts = trimmed.split('/');
         for seg in self.segs.iter() {
-            let Some(part) = parts.next() else {
-                return None;
-            };
+            let part = parts.next()?;
             match seg {
                 Seg::Lit(l) => {
                     if l.as_str() != part {

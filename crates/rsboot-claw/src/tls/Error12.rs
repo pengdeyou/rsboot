@@ -55,8 +55,6 @@ const CT_ALERT: u8 = 21;
 
 const CT_HANDSHAKE: u8 = 22;
 
-const CT_APPLICATION_DATA: u8 = 23;
-
 const HS_CERTIFICATE: u8 = 11;
 
 const HS_SERVER_KEY_EXCHANGE: u8 = 12;
@@ -147,6 +145,7 @@ pub fn prf(secret: &[u8], label: &str, seed: &[u8], out_len: usize) -> Vec<u8> {
 ///
 /// `hello`/`sh_msg` 是已经收发的两条原始握手消息（用于转录哈希），
 /// `server_ems` 表示服务端是否回了 extended_master_secret 扩展。
+#[allow(clippy::too_many_arguments)] // 握手要的参数就是这一组（stream/host/roots/sni/hello/sh_msg/server_ems…）
 pub fn handshake(
     stream: &mut TcpStream,
     host: &str,
@@ -356,7 +355,7 @@ pub fn handshake(
                 if typ != HS_FINISHED {
                     return Err(Error12::Protocol("expected server Finished"));
                 }
-                let len = r.next_u24()? as usize;
+                let len = r.next_u24()?;
                 let verify = r.take(len)?;
                 let want = prf(&master, "server finished", &sha256(&transcript), 12);
                 if verify != want.as_slice() {
@@ -410,12 +409,12 @@ fn hex(b: &[u8]) -> String {
 /// 1.2 的 Certificate：3 字节列表总长 + 每项 `3 字节长度 ‖ DER`（没有扩展字段）。
 fn parse_cert_list(body: &[u8]) -> Result12<Vec<Cert>> {
     let mut r = Reader::new(body);
-    let total = r.next_u24()? as usize;
+    let total = r.next_u24()?;
     let list = r.take(total)?;
     let mut l = Reader::new(list);
     let mut out = Vec::new();
     while !l.is_empty() {
-        let n = l.next_u24()? as usize;
+        let n = l.next_u24()?;
         let der = l.take(n)?;
         out.push(x509::parse(der).map_err(|e| Error12::Cert(e.0))?);
     }

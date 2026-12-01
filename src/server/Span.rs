@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+// 性能埋点：部分计数器只在 `RSBOOT_PROFILE=1` 的手工排查里用，默认构建不接线
 //! 分阶段计时：只在 `RSBOOT_PROFILE=1` 时开启，用来回答"时间到底花在哪"。
 //!
 //! 这台 VM 上一次 `Instant::now()` 要 **1.8 µs**（vDSO 没生效），

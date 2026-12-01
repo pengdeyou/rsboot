@@ -170,7 +170,7 @@ impl Static {
                 resp.body = b"range not satisfiable".to_vec();
                 resp.headers
                     .insert("content-type", "text/plain; charset=utf-8");
-                return resp;
+                resp
             }
             Some(Spec::Single(start, end)) => {
                 let want = end - start + 1;

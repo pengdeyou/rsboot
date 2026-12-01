@@ -761,6 +761,40 @@ fn write_trace_id(out: &mut [u8], conn: u64, seq: usize) -> usize {
     n + push_hex(&mut out[n..], seq as u64)
 }
 
+/// `TCP_NODELAY` 开关：默认开（小响应一写就走，不让 Nagle 攒）。
+/// `RSBOOT_NODELAY=0` 关掉，只为 A/B 量化它的系统调用成本。
+fn nodelay_on() -> bool {
+    use std::sync::OnceLock;
+    static F: OnceLock<bool> = OnceLock::new();
+    *F.get_or_init(|| {
+        std::env::var("RSBOOT_NODELAY")
+            .map(|v| v != "0")
+            .unwrap_or(true)
+    })
+}
+
+/// `x-request-id` 模式：0 = 正常生成（默认），1 = 固定 id，2 = 不发。
+fn trace_mode() -> u8 {
+    use std::sync::OnceLock;
+    static F: OnceLock<u8> = OnceLock::new();
+    *F.get_or_init(|| {
+        std::env::var("RSBOOT_NO_TRACE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    })
+}
+
+impl Drop for Conn {
+    fn drop(&mut self) {
+        // 连接没了，就从 epoll 集合里摘掉：fd 号会被下一条连接复用，
+        // 留着"已注册"的假账会让新连接永远收不到读事件。
+        if let Some(fd) = self.raw_fd() {
+            super::poll::defer_unregister(fd);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -986,39 +1020,5 @@ mod tests {
         let bn = write_trace_id(&mut b, 2, 0);
         assert_ne!(&a[..an], &b[..bn]);
         assert!(an > 3 && an <= TRACE_MAX);
-    }
-}
-
-/// `TCP_NODELAY` 开关：默认开（小响应一写就走，不让 Nagle 攒）。
-/// `RSBOOT_NODELAY=0` 关掉，只为 A/B 量化它的系统调用成本。
-fn nodelay_on() -> bool {
-    use std::sync::OnceLock;
-    static F: OnceLock<bool> = OnceLock::new();
-    *F.get_or_init(|| {
-        std::env::var("RSBOOT_NODELAY")
-            .map(|v| v != "0")
-            .unwrap_or(true)
-    })
-}
-
-/// `x-request-id` 模式：0 = 正常生成（默认），1 = 固定 id，2 = 不发。
-fn trace_mode() -> u8 {
-    use std::sync::OnceLock;
-    static F: OnceLock<u8> = OnceLock::new();
-    *F.get_or_init(|| {
-        std::env::var("RSBOOT_NO_TRACE")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0)
-    })
-}
-
-impl Drop for Conn {
-    fn drop(&mut self) {
-        // 连接没了，就从 epoll 集合里摘掉：fd 号会被下一条连接复用，
-        // 留着"已注册"的假账会让新连接永远收不到读事件。
-        if let Some(fd) = self.raw_fd() {
-            super::poll::defer_unregister(fd);
-        }
     }
 }

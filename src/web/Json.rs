@@ -67,7 +67,7 @@ mod tests {
         age: u8,
     }
 
-    fn post(body: &[u8]) -> Request {
+    fn post(body: &[u8]) -> Request<'_> {
         Request::new(crate::web::http::Method::Post, "/x").with_body(body.to_vec())
     }
 

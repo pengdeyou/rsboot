@@ -393,11 +393,6 @@ static TOKEN_TABLE: [bool; 256] = {
     t
 };
 
-#[inline]
-fn is_token_bytes(b: &[u8]) -> bool {
-    !b.is_empty() && b.iter().all(|&c| TOKEN_TABLE[c as usize])
-}
-
 /// 与给定的小写字面量做大小写不敏感比较。长度不等立刻返回。
 #[inline]
 fn eq_ci(s: &str, lower: &[u8]) -> bool {
@@ -451,6 +446,7 @@ mod name_ows_tests {
     }
 }
 
+#[cfg(test)]
 mod tests {
     use super::*;
 

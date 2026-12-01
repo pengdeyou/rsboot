@@ -169,7 +169,7 @@ mod tests {
     use super::*;
     use crate::web::http::Method;
 
-    fn req(id: Option<&str>) -> Request {
+    fn req(id: Option<&str>) -> Request<'_> {
         let mut r = Request::new(Method::Get, "/x");
         if let Some(i) = id {
             r = r.with_header("x-request-id", i);

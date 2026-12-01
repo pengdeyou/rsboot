@@ -10,7 +10,7 @@ pub struct Query<T>(pub T);
 impl<T: DeserializeOwned> FromRequest for Query<T> {
     #[allow(clippy::result_large_err)]
     fn from_request(req: &mut Request) -> Result<Self, ApiError> {
-        serde_urlencoded::from_str::<T>(&req.query)
+        serde_urlencoded::from_str::<T>(req.query)
             .map(Query)
             .map_err(|e| ApiError::validation("query_invalid", "query", "", e.to_string()))
     }

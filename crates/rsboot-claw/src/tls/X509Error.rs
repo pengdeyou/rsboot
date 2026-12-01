@@ -145,13 +145,11 @@ pub fn parse(der: &[u8]) -> Result<Cert> {
                                     }
                                 }
                                 // [7] iPAddress
-                                0x87 => {
-                                    if content.len() == 4 {
-                                        ip_addrs.push(format!(
-                                            "{}.{}.{}.{}",
-                                            content[0], content[1], content[2], content[3]
-                                        ));
-                                    }
+                                0x87 if content.len() == 4 => {
+                                    ip_addrs.push(format!(
+                                        "{}.{}.{}.{}",
+                                        content[0], content[1], content[2], content[3]
+                                    ));
                                 }
                                 _ => {}
                             }

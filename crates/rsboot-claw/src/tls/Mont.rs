@@ -173,6 +173,8 @@ impl Mont {
     }
 
     /// CIOS 主体：`t` 长度必须是 `k + 2` 且已清零。
+    // 定长字数组的索引语义（相邻字进位/借位）就是这个算法的表达方式，改迭代器反而难读
+    #[allow(clippy::needless_range_loop)]
     fn cios(&self, a: &[u64], b: &[u64], t: &mut [u64]) {
         let k = self.k;
         let t = &mut t[..k + 2];
@@ -207,6 +209,8 @@ impl Mont {
     }
 
     /// `a + b mod n`，结果写入 `out`。
+    // 定长字数组的索引语义（相邻字进位/借位）就是这个算法的表达方式，改迭代器反而难读
+    #[allow(clippy::needless_range_loop)]
     pub fn add_into(&self, a: &[u64], b: &[u64], out: &mut [u64]) {
         let k = self.k;
         let mut r = [0u64; STACK_K + 1];
@@ -225,6 +229,8 @@ impl Mont {
     }
 
     /// `a - b mod n`，结果写入 `out`。
+    // 定长字数组的索引语义（相邻字进位/借位）就是这个算法的表达方式，改迭代器反而难读
+    #[allow(clippy::needless_range_loop)]
     pub fn sub_into(&self, a: &[u64], b: &[u64], out: &mut [u64]) {
         let k = self.k;
         let mut r = [0u64; STACK_K];
@@ -271,6 +277,8 @@ impl Mont {
     }
 
     /// `a + b mod n`。
+    // 定长字数组的索引语义（相邻字进位/借位）就是这个算法的表达方式，改迭代器反而难读
+    #[allow(clippy::needless_range_loop)]
     pub fn add(&self, a: &[u64], b: &[u64]) -> Vec<u64> {
         let k = self.k;
         let mut r = vec![0u64; k + 1];
@@ -290,6 +298,8 @@ impl Mont {
     }
 
     /// `a - b mod n`。
+    // 定长字数组的相邻字进位/借位就是算法本身，用索引更贴近实现
+    #[allow(clippy::needless_range_loop)]
     pub fn sub(&self, a: &[u64], b: &[u64]) -> Vec<u64> {
         let k = self.k;
         let mut r = vec![0u64; k];
@@ -338,6 +348,8 @@ fn shl1(v: &mut [u64]) {
     }
 }
 
+// 定长字数组的相邻字进位/借位就是算法本身，用索引更贴近实现
+#[allow(clippy::needless_range_loop)]
 fn sub_in_place(a: &mut [u64], b: &[u64]) {
     let mut borrow = 0i128;
     for i in 0..a.len() {
@@ -428,7 +440,8 @@ mod tests {
     #[test]
     fn modular_pow_matches_python() {
         // 期望值全部由 python3 pow(b, e, m) 现算
-        let cases: &[(&[u8], &[u8], &[u8], &[u8])] = &[
+        type Case<'a> = (&'a [u8], &'a [u8], &'a [u8], &'a [u8]); // (e, b, m, want)
+        let cases: &[Case] = &[
             (&[0x01, 0x00, 0x01], &[0x02], &[0x11], &[0x02]),
             (&[0x01, 0x00, 0x01], &[0x02], &[0x61], &[0x19]),
             (&[0x03], &[0x05], &[0x0b], &[0x04]),

@@ -493,7 +493,7 @@ fn parse_server_hello(msg: &[u8]) -> Result<ServerHello> {
 fn parse_certificate(body: &[u8]) -> Result<Vec<Vec<u8>>> {
     let mut r = Reader::new(body);
     let _ctx_len = r.next_u8()?;
-    let total = r.next_u24()? as usize;
+    let total = r.next_u24()?;
     if std::env::var("RSBOOT_TLS_DEBUG").is_ok() {
         eprintln!(
             "  cert body={} ctx={} total={}",
@@ -506,7 +506,7 @@ fn parse_certificate(body: &[u8]) -> Result<Vec<Vec<u8>>> {
     let mut l = Reader::new(list);
     let mut out = Vec::new();
     while !l.is_empty() {
-        let n = l.next_u24()? as usize;
+        let n = l.next_u24()?;
         out.push(l.take(n)?.to_vec());
         // CertificateEntry 的 extensions（通常是 status_request / SCT），跳过
         let ext_len = u16::from_be_bytes([l.next_u8()?, l.next_u8()?]) as usize;

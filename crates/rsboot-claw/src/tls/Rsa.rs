@@ -74,7 +74,7 @@ thread_local! {
     /// 逐位长除法，2048 位模数要 ~100 µs —— 比一次验签本身还贵。同一个站点的证书
     /// 一次握手要验两次（链 + CertificateVerify），按线程缓存后这笔开销归零。
     static MONT_CACHE: std::cell::RefCell<Vec<(Vec<u8>, std::rc::Rc<Mont>)>> =
-        std::cell::RefCell::new(Vec::new());
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn mont_for(n_be: &[u8]) -> Option<std::rc::Rc<Mont>> {
@@ -171,7 +171,7 @@ pub fn verify_pss_sha256(n_be: &[u8], e_be: &[u8], msg: &[u8], sig: &[u8]) -> bo
     const S_LEN: usize = 32;
     let k = key_bytes(n_be);
     let em_bits = bit_len(n_be) - 1;
-    let em_len = (em_bits + 7) / 8;
+    let em_len = em_bits.div_ceil(8);
     let Some(full) = rsa_public(n_be, e_be, sig) else {
         return false;
     };

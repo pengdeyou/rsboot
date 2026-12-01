@@ -152,7 +152,7 @@ mod tests {
     use super::*;
     use rsboot::{Method, Status};
 
-    fn req(cookie: &str) -> Request {
+    fn req(cookie: &str) -> Request<'_> {
         Request::new(Method::Get, "/").with_header("cookie", cookie)
     }
 

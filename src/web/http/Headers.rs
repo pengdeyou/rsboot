@@ -134,6 +134,7 @@ impl Default for Headers<'static> {
 
 impl<'a> Headers<'a> {
     /// 解析结果构造：整块原文 + 每头的 (名区间, 值区间)。
+    #[allow(dead_code)] // 解析路径当前走 push_sliced，这里保留整块构造的通用入口
     pub(crate) fn from_parsed(raw: &'a str, items: Vec<(Range<u32>, Range<u32>)>) -> Self {
         let mut h = Self::sliced(raw, items.len());
         for (n, v) in items {
@@ -146,6 +147,7 @@ impl<'a> Headers<'a> {
     ///
     /// 这样一次 `Vec` 分配就装完，不再"先攒 `Vec<(Range, Range)>`、再
     /// `collect` 成一个 `Vec<Hdr>`"——那是每请求两笔堆分配换一次结构转换。
+    #[allow(dead_code)] // 解析路径当前走 push_sliced，这里保留整块构造的通用入口
     pub(crate) fn sliced(raw: &'a str, capacity: usize) -> Self {
         Self::sliced_with(
             raw,
@@ -340,6 +342,7 @@ fn is_token(s: &str) -> bool {
 
 /// 解析时的成对校验：名字必须是合法 token，值里不能有 CR/LF。
 /// 与 `insert` 同一套规则，只是不落存储——解析路径直接记区间。
+#[allow(dead_code)] // 解析路径当前走 push_sliced，这里保留整块构造的通用入口
 pub(crate) fn validate_pair(name: &str, value: &str) -> bool {
     is_token(name) && !has_crlf(value)
 }

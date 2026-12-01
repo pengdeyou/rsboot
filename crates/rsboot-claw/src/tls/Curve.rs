@@ -273,16 +273,10 @@ impl Curve {
         }
     }
 
+    /// 曲线参数 `a = -3` 的 Montgomery 形式（P-256 的 a 固定为 -3，测试里校验曲线方程用）。
+    #[allow(dead_code)]
     fn three(&self) -> F {
         self.tm3
-    }
-
-    fn four(&self) -> F {
-        self.tm4
-    }
-
-    fn eight(&self) -> F {
-        self.tm8
     }
 
     /// 点的标量乘（double-and-add，标量按大端字节）。
@@ -540,7 +534,7 @@ mod tests {
     fn generator_is_on_curve_and_p_plus_n_ordering() {
         let c = Curve::p256();
         // y² = x³ − 3x + b（用 Montgomery 域算一遍）
-        let gx = c.g.x.clone();
+        let gx = c.g.x;
         let gy2 = c.fp.mul(&c.g.y.clone(), &c.g.y.clone());
         let x2 = c.fp.mul(&gx.clone(), &gx.clone());
         let x3 = c.fp.mul(&x2, &gx.clone());
@@ -582,9 +576,9 @@ mod tests {
         assert_eq!(c.affine_x(&r).unwrap(), c.affine_x(&c.g).unwrap());
         // G + (−G) = O
         let neg = Point {
-            x: c.g.x.clone(),
+            x: c.g.x,
             y: c.sub_p(&[0u64; MAXL], &c.g.y),
-            z: c.g.z.clone(),
+            z: c.g.z,
         };
         assert!(c.affine_x(&c.add(&c.g, &neg)).is_none());
     }

@@ -123,6 +123,8 @@ fn cswap(p: &mut Fe, q: &mut Fe, b: u64) {
     }
 }
 
+// 定长字数组的相邻字进位/借位就是算法本身，用索引更贴近实现
+#[allow(clippy::needless_range_loop)]
 fn unpack(n: &[u8; 32]) -> Fe {
     let mut o = [0u64; 5];
     for i in 0..5 {
@@ -141,6 +143,8 @@ fn unpack(n: &[u8; 32]) -> Fe {
     o
 }
 
+// 定长字数组的相邻字进位/借位就是算法本身，用索引更贴近实现
+#[allow(clippy::needless_range_loop)]
 fn pack(n: &Fe) -> [u8; 32] {
     let mut t = *n;
     carry(&mut t);

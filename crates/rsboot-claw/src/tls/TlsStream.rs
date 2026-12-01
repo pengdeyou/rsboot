@@ -47,7 +47,7 @@ impl TlsStream {
         })
     }
 
-    pub(crate) fn perform_handshake(
+    fn perform_handshake(
         stream: &mut TcpStream,
         host: &str,
         roots: Option<&[Cert]>,
@@ -331,12 +331,7 @@ impl Read for TlsStream {
                         }
                     }
                     Err(TlsError::Io(e)) => return Err(e),
-                    Err(e) => {
-                        return Err(std::io::Error::new(
-                            std::io::ErrorKind::Other,
-                            e.to_string(),
-                        ))
-                    }
+                    Err(e) => return Err(std::io::Error::other(e.to_string())),
                 }
             }
         }
@@ -367,12 +362,7 @@ impl Write for TlsStream {
                     off += n;
                 }
                 Err(TlsError::Io(e)) => return Err(e),
-                Err(e) => {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::Other,
-                        e.to_string(),
-                    ))
-                }
+                Err(e) => return Err(std::io::Error::other(e.to_string())),
             }
         }
         Ok(buf.len())

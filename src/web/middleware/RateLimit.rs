@@ -196,7 +196,7 @@ mod tests {
         Context::new(Config::new(), vec![], None, Environment::Dev)
     }
 
-    fn req_from(ip: &str) -> Request {
+    fn req_from(ip: &str) -> Request<'_> {
         let mut r = Request::new(crate::web::http::Method::Get, "/a");
         r.peer = Some(format!("{ip}:5555"));
         r

@@ -98,8 +98,8 @@ extern "C" {
     fn rsw_entry_stub();
 }
 
-struct StackSlot {
-    ptr: *mut u8,
+pub(crate) struct StackSlot {
+    pub(crate) ptr: *mut u8,
     layout: Layout,
 }
 

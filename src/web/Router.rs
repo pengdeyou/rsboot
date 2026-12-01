@@ -35,6 +35,7 @@ use crate::web::path::PathTemplate;
 use crate::web::request::Request;
 use crate::web::response::{IntoResponse, Response};
 
+#[allow(clippy::module_inception)] // 文件名即类型名，模块标识符只能是 route
 #[path = "Route.rs"]
 pub mod route;
 pub use route::Route;
@@ -48,22 +49,13 @@ pub type HandlerFn = Box<dyn Fn(&mut Request, &Context) -> Response + Send + Syn
 ///
 /// `statics` 是字面量段（`/users` 里的 `users`），`param` 是参数段
 /// （`/users/{id}` 里的 `{id}`）。两者可以同时存在，匹配时字面量先走。
+#[derive(Default)]
 struct Node {
     statics: HashMap<Box<str>, Node>,
     param: Option<Box<Node>>,
     /// 在这条路径上结束的路由下标。同一路径可以有多条路由（不同方法），
     /// 405 的 `Allow` 就是从这里的兄弟项收出来的。
     ends: Vec<usize>,
-}
-
-impl Default for Node {
-    fn default() -> Self {
-        Self {
-            statics: HashMap::new(),
-            param: None,
-            ends: Vec::new(),
-        }
-    }
 }
 
 impl Node {
@@ -108,10 +100,7 @@ impl Node {
         let mut node = self;
         for seg in segs {
             node = match seg {
-                Some(lit) => node
-                    .statics
-                    .entry(lit.as_str().into())
-                    .or_insert_with(Node::default),
+                Some(lit) => node.statics.entry(lit.as_str().into()).or_default(),
                 None => node
                     .param
                     .get_or_insert_with(|| Box::new(Node::default()))
@@ -621,6 +610,7 @@ mod tests {
 
     /// `Res::err` 造的错误必须在全局 envelope 关闭时也输出统一形状。
     #[test]
+    #[allow(clippy::result_large_err)] // 这里就在验 `Res::err` 造的大 Err 形状，不改签名
     fn res_fail_wraps_even_when_envelope_off() {
         let r = Router::new()
             .get("/x", |_, _| -> std::result::Result<Response, ApiError> {
