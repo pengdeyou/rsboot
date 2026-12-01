@@ -98,6 +98,17 @@ impl App {
         &self.ctx
     }
 
+    /// 进程里的缓存句柄（运维端点可以拿它出命中率/条目数）。
+    ///
+    /// 返回 `Arc` 而不是引用：缓存操作本身要跨线程，持有它的地方
+    /// （很可能是另一个线程里的定时任务）不能借住 `&App`。
+    pub fn cache(&self) -> Option<Arc<crate::cache::Cache>> {
+        self.ctx
+            .state::<Arc<crate::cache::Cache>>()
+            .ok()
+            .map(|r| Arc::clone(&r))
+    }
+
     /// 当前配置快照（热加载后会指向新的一份）。
     pub fn config(&self) -> std::sync::Arc<Config> {
         self.ctx.config()

@@ -722,6 +722,7 @@ name = "rsboot"
 version = "0.1.0-alpha.1"
 dependencies = [
  "rsbatis",
+ "rsboot-macros",
  "schemars",
  "serde",
  "serde_json",
@@ -749,6 +750,15 @@ dependencies = [
  "rsboot",
  "serde",
  "serde_urlencoded",
+]
+
+[[package]]
+name = "rsboot-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

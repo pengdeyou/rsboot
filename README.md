@@ -391,6 +391,49 @@ embedding it in `<script>` or a `data-*` attribute cannot close the tag early. `
 is capped at 32 levels, so a cyclic include is a clear error instead of a blown worker
 stack.
 
+## Response caching
+
+Two attributes, same idea as Spring's `@Cacheable` / `@CacheEvict`, but they cache the
+**whole response** (status + headers + body) instead of a method's return value:
+
+```rust,ignore
+use rsboot::cacheable;
+
+#[cacheable(name = "users", ttl = 30, key = "user:{id}")]
+fn detail(req: &mut Request, ctx: &Context) -> Result<Response, ApiError> {
+    let id = req.param("id").ok_or_else(|| ApiError::new(Status::BAD_REQUEST, "id"))?;
+    Ok(Res::data(ctx.with_db(|db| db.query::<User>(...))?))
+}
+
+#[cache_evict(name = "users", keys = ["user:{id}"], prefix = "users")]
+fn rename(req: &mut Request, _ctx: &Context) -> Response { ... }
+```
+
+| Spring | rsboot |
+| --- | --- |
+| `@Cacheable(value="users", key="#id")` | `#[cacheable(name = "users", key = "user:{id}")]` |
+| `@Cacheable(condition=...)` / `unless=...` | `condition = "req.query.is_empty()"` / `unless = "resp.body.is_empty()"` (plain Rust, `req`/`ctx`/`resp` in scope) |
+| `@CacheEvict(allEntries=true)` | `#[cache_evict(all = true)]` |
+| `@CacheEvict(beforeInvocation=true)` | `#[cache_evict(keys = [...], before = true)]` |
+| `spring.cache.type=redis` | `Cache::with_store("users", my_store)` — `CacheStore` is a trait |
+
+The key is `<namespace> · <key template or request path> · <sorted query> · <vary> · <credential hash>`,
+joined with `\x1f` so client-controlled bytes cannot collide across routes. Omit `key` and
+the request path is used — which already contains every path parameter, so `#[cacheable]`
+alone is safe. Query strings are sorted before hashing: `?a=1&b=2` and `?b=2&a=1` are the
+same resource and must be the same entry.
+
+Refused at the write step, no configuration needed: non-2xx, streamed bodies, `set-cookie`,
+`cache-control: no-store`, non-GET, and any request carrying `authorization` or `cookie`
+(unless the handler is marked `private = true`, in which case the credential hash is
+folded into the key). Caching a response that varies by user is the one mistake that
+cannot be debugged after the fact, so it is off by default rather than documented as a
+warning.
+
+Deliberately **not** implemented: request coalescing (single-flight). A hundred concurrent
+misses still mean a hundred database queries; that needs a "first request claims the slot,
+the rest wait" state machine, and the honest fix until then is a longer TTL.
+
 ## Source file naming
 
 源码文件名 = 该文件的**主类型名**（PascalCase），模块标识符仍是 snake_case，

@@ -130,6 +130,13 @@ impl App {
         let modules = Arc::new(self.modules.clone());
         let status = self.status.clone();
         let services = self.services.clone();
+        // 缓存的句柄是**进程级**的：各 worker 必须指向同一份存储，
+        // 否则命中率按 worker 数除以 N，缓存看起来像"时灵时不灵"。
+        let cache = self
+            .ctx
+            .state::<Arc<crate::cache::Cache>>()
+            .ok()
+            .map(|r| Arc::clone(&r));
 
         Arc::new(move || {
             let sessions = databases::open(urls.clone())?;
@@ -137,6 +144,9 @@ impl App {
             // 每个 worker 的 Context 里放同一个状态句柄：
             // handler 读到的 Draining/Closing 就是主线程此刻的真实状态。
             ctx.insert_state(status.clone());
+            if let Some(c) = &cache {
+                ctx.insert_state(Arc::clone(c));
+            }
             if !services.is_empty() {
                 ctx.insert_state(services.clone());
             }

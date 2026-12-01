@@ -33,11 +33,15 @@ serde_urlencoded = "0.7"
 # 从 Rust 类型生成 JSON Schema（`JsonSchema` derive）。OpenAPI 的 request/response
 # 结构靠它——Rust 没有运行时反射，FastAPI 靠 pydantic 做的是同一件事
 schemars = "1"
+# 属性宏（`#[cacheable]` / `#[cache_evict]`）。proc-macro 不能反过来依赖
+# 宿主 crate，所以它只吐 `::rsboot::...` 的路径，本身不带任何 rsboot 类型。
+rsboot-macros = { path = "crates/rsboot-macros", version = "0.1.0" }
 
 # 扩展模块是独立子 crate：cookie / form / 运维端点。核心保持零额外依赖，
 # 不用这些功能的人连编译都省了。
 [workspace]
 members = [
+    "crates/rsboot-macros",
     "crates/rsboot-ops",
     "crates/rsboot-cookie",
     "crates/rsboot-form",

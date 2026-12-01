@@ -22,6 +22,7 @@
 #[global_allocator]
 static TC_ALLOC: support::tcache::TcAlloc = support::tcache::TcAlloc;
 
+pub mod cache;
 pub mod config;
 #[path = "Error.rs"]
 pub mod error;
@@ -31,6 +32,7 @@ pub mod service;
 pub mod support;
 pub mod web;
 
+pub use cache::{cache_evict, cacheable, Cache};
 pub use config::{Config, Environment};
 pub use error::{Error, Result};
 pub use runtime::{App, Builder, Context, DbHealth, Module};

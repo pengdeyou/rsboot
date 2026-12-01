@@ -29,6 +29,8 @@ pub struct Builder {
     services: Vec<(String, String)>,
     /// 允许热生效的键模式
     hot: Vec<String>,
+    /// 外部塞进来的缓存句柄。`None` 时按配置（`cache.*`）建一个内存实现。
+    cache: Option<Arc<crate::cache::Cache>>,
     reload_interval: Duration,
 }
 
@@ -50,6 +52,7 @@ impl Builder {
             migrate_on_start: false,
             services: Vec::new(),
             hot: Vec::new(),
+            cache: None,
             reload_interval: Duration::from_secs(1),
         }
     }
@@ -93,6 +96,15 @@ impl Builder {
     ///
     /// 名字用来在 handler 里取：`ctx.service("user")`。只支持 `http://`——
     /// https 需要 TLS 栈，rsboot 不引。base_url 里的 path 会当作前缀。
+    /// 换掉默认的内存缓存（比如换成 Redis 后端，或测试里换成小容量实现）。
+    ///
+    /// 不调用就用 `cache.*` 配置建一个进程内实现。**缓存永远会被装上**，
+    /// 区别只在"启用/停用"——见 `build()` 里的注释。
+    pub fn cache(mut self, cache: Arc<crate::cache::Cache>) -> Self {
+        self.cache = Some(cache);
+        self
+    }
+
     pub fn service(mut self, name: impl Into<String>, base_url: impl Into<String>) -> Self {
         self.services.push((name.into(), base_url.into()));
         self
@@ -187,7 +199,15 @@ impl Builder {
             registry.insert(svc);
         }
 
+        // 缓存一定装上：`#[cacheable]` 的"装了才生效"判断靠它，
+        // 没装的话宏里的查表会一直短路，标注看起来"没反应"却查不出原因。
+        // 关缓存请用 `cache.enabled = false`（或 `Cache::disabled()`），
+        // 而不是"不装"——这两种状态在日志/指标上能区分开。
+        let cache = self
+            .cache
+            .unwrap_or_else(|| Arc::new(crate::cache::Cache::from_config(&config)));
         let ctx = Context::new(config, sessions, default_db.clone(), env);
+        ctx.insert_state(Arc::clone(&cache));
         if !registry.is_empty() {
             ctx.insert_state(registry.clone());
         }
