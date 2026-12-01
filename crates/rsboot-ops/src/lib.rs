@@ -11,7 +11,7 @@
 //! let r = Router::new()
 //!     .get("/healthz", |_, _| ops::healthz())?
 //!     .get("/readyz", |_, ctx: &Context| ops::readyz(ctx))?
-//!     .get("/metrics", |_, _| ops::Metrics::scrape())?;
+//!     .get("/metrics", |_, ctx: &Context| ops::Metrics::scrape_with(ctx))?;
 //! ```
 
 use rsboot::web::code;
@@ -95,10 +95,51 @@ impl Metrics {
         s
     }
 
-    /// 采集端点（`text/plain; version=0.0.4`）。
+    /// 把缓存的计数追加到同一份文本里。
+    ///
+    /// 单列一个函数而不是塞进 `render()`：`render()` 不拿 `Context`，
+    /// 而缓存句柄在 `Context` 里。运维端点通常两个都要，用 `scrape_with(ctx)`。
+    pub fn render_cache(cache: &rsboot::cache::Cache) -> String {
+        let s = cache.stats();
+        let mut out = String::with_capacity(320);
+        out.push_str("# TYPE rsboot_cache_events_total counter\n");
+        for (label, v) in [
+            ("hits", s.hits()),
+            ("misses", s.misses()),
+            ("puts", s.puts()),
+            ("skips", s.skips()),
+            ("evictions", s.evictions()),
+            ("expired", s.expired()),
+            // `coalesced` = 因为别人正在回源而**省掉**的查询次数。
+            ("coalesced", s.coalesced()),
+            ("abandoned", s.abandoned()),
+        ] {
+            out.push_str(&format!(
+                "rsboot_cache_events_total{{event=\"{label}\"}} {v}\n"
+            ));
+        }
+        out.push_str("# TYPE rsboot_cache_hit_ratio gauge\n");
+        // 没样本时不出这一行：0 和"还没有请求"是两件事，混在一起会让
+        // 看板在刚启动时报出吓人的 0。
+        if let Some(rate) = s.hit_rate() {
+            out.push_str(&format!("rsboot_cache_hit_ratio {rate:.4}\n"));
+        }
+        out
+    }
+
+    /// 采集端点（`text/plain; version=0.0.4`）。不带缓存指标。
     pub fn scrape() -> Response {
         Response::text(Self::render())
             .with_header("content-type", "text/plain; version=0.0.4; charset=utf-8")
+    }
+
+    /// 采集端点，附带缓存计数。没装缓存就退化成 `scrape()`。
+    pub fn scrape_with(ctx: &Context) -> Response {
+        let mut body = Self::render();
+        if let Some(cache) = rsboot::cache::handle(ctx) {
+            body.push_str(&Self::render_cache(&cache));
+        }
+        Response::text(body).with_header("content-type", "text/plain; version=0.0.4; charset=utf-8")
     }
 }
 

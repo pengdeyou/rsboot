@@ -254,7 +254,7 @@ so you never pay for what you do not use:
 
 | crate | what it gives you | extra deps |
 | --- | --- | --- |
-| `rsboot-ops` | `/healthz`, `/readyz` (per-database detail), `/metrics` (Prometheus text) | `serde_json` |
+| `rsboot-ops` | `/healthz`, `/readyz` (per-database detail), `/metrics` (Prometheus text; `scrape_with(ctx)` adds cache counters) | `serde_json` |
 | `rsboot-cookie` | cookie reading, `Set-Cookie` (`SameSite` / `HttpOnly` / `Secure` / `Max-Age`) | none |
 | `rsboot-form` | `Form<T>` for `application/x-www-form-urlencoded` | `serde_urlencoded` |
 | `rsboot-static` | static files: ETag / 304 / single-range 206 / traversal guard / index | none |
@@ -430,9 +430,13 @@ folded into the key). Caching a response that varies by user is the one mistake 
 cannot be debugged after the fact, so it is off by default rather than documented as a
 warning.
 
-Deliberately **not** implemented: request coalescing (single-flight). A hundred concurrent
-misses still mean a hundred database queries; that needs a "first request claims the slot,
-the rest wait" state machine, and the honest fix until then is a longer TTL.
+Cold misses are **coalesced**: the first request for a key runs the handler, the others wait
+on a 1 ms poll (`rsboot::sleep` yields the coroutine instead of pinning a worker thread) and
+take its result. If the leader's response was not cacheable (5xx, streamed, `set-cookie`),
+the waiters are released and each computes its own — a failure is never broadcast to a batch
+of requests. `cache.coalesce = false` turns it off, `cache.coalesce_wait_ms` (2000) bounds
+the wait. Coalescing is per-process: two instances still query twice, which needs a
+distributed lock and is out of scope.
 
 ## Source file naming
 

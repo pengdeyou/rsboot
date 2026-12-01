@@ -5,6 +5,10 @@
 //! curl -i http://127.0.0.1:8000/users/1     # 第一次：真读
 //! curl -i http://127.0.0.1:8000/users/1     # 第二次：响应多一行 x-cache: HIT
 //! curl -i "http://127.0.0.1:8000/stats"     # hits=1 misses=1 puts=1
+//! # 单飞：十个并发冷请求，只查一次库
+//! for i in $(seq 10); do curl -s "http://127.0.0.1:8000/users/1?slow=1" & done; wait
+//! curl -i "http://127.0.0.1:8000/stats"     # coalesced=9
+//!
 //! curl -i -X POST http://127.0.0.1:8000/users/1/rename
 //! curl -i http://127.0.0.1:8000/users/1     # 写完之后没命中，读到的是新一次查询
 //! ```
@@ -29,6 +33,11 @@ static DB_READS: AtomicU64 = AtomicU64::new(0);
 #[cacheable(name = "users", ttl = 30, key = "user:{id}")]
 fn detail(req: &mut Request, _ctx: &Context) -> Result<Response, ApiError> {
     let id = req.param("id").unwrap_or("0").to_string();
+    // `?slow=1` 只是把查询放慢到 60ms，好让并发的几个请求落进同一个窗口里，
+    // 肉眼确认单飞：十个并发只涨一次 `db_reads`。
+    if req.query == "slow=1" {
+        rsboot::sleep(std::time::Duration::from_millis(60));
+    }
     let n = DB_READS.fetch_add(1, Ordering::Relaxed) + 1;
     // 真实项目这里换成 `ctx.with_db(|db| db.query(...))`。
     Ok(Res::data(format!(r#"{{"id":"{id}","db_reads":{n}}}"#)))
@@ -76,13 +85,15 @@ fn main() -> rsboot::Result<()> {
             };
             let s = cache.stats();
             Response::text(format!(
-                "hits={} misses={} puts={} skips={} evictions={} expired={}\n",
+                "hits={} misses={} puts={} skips={} evictions={} expired={} coalesced={} abandoned={}\n",
                 s.hits(),
                 s.misses(),
                 s.puts(),
                 s.skips(),
                 s.evictions(),
-                s.expired()
+                s.expired(),
+                s.coalesced(),
+                s.abandoned()
             ))
         })
         .unwrap();

@@ -17,6 +17,12 @@ pub struct CacheStats {
     evictions: AtomicU64,
     /// 到点自然过期的条目数（读时发现）。
     expired: AtomicU64,
+    /// 赶上别人正在回源、于是决定等的次数。
+    waited: AtomicU64,
+    /// 等到了、直接拿走别人算出的结果——**这才是单飞真正省掉的查询数**。
+    coalesced: AtomicU64,
+    /// 等了但对方没产出可缓存的结果（或超时），只好自己算。
+    abandoned: AtomicU64,
 }
 
 impl CacheStats {
@@ -44,6 +50,18 @@ impl CacheStats {
         self.expired.fetch_add(1, Ordering::Relaxed);
     }
 
+    pub fn record_waited(&self) {
+        self.waited.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn record_coalesced(&self) {
+        self.coalesced.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn record_abandoned(&self) {
+        self.abandoned.fetch_add(1, Ordering::Relaxed);
+    }
+
     pub fn hits(&self) -> u64 {
         self.hits.load(Ordering::Relaxed)
     }
@@ -66,6 +84,18 @@ impl CacheStats {
 
     pub fn expired(&self) -> u64 {
         self.expired.load(Ordering::Relaxed)
+    }
+
+    pub fn waited(&self) -> u64 {
+        self.waited.load(Ordering::Relaxed)
+    }
+
+    pub fn coalesced(&self) -> u64 {
+        self.coalesced.load(Ordering::Relaxed)
+    }
+
+    pub fn abandoned(&self) -> u64 {
+        self.abandoned.load(Ordering::Relaxed)
     }
 
     /// 命中率。一次都没查过时返回 `None`——"0%"和"还没有样本"是两件事，

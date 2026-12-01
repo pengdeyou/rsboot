@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use rsboot::cache::Cache;
+use rsboot::cache::{Admission, Cache};
 use rsboot::cache_evict;
 use rsboot::cacheable;
 use rsboot::config::{Config, Environment};
@@ -246,6 +246,88 @@ fn no_store_request_bypasses_the_cache() {
     b.headers.insert("cache-control", "no-store");
     let _ = r.handle(&mut b, &ctx);
     assert_eq!(calls.reads.load(Ordering::SeqCst), 2);
+}
+
+/// 8 个并发未命中，只允许一个真去查库。
+///
+/// 直接测 `enter / wait / finish` 而不是打 handler：`Context` 里有 `RefCell`，
+/// 天生不能跨线程共享，硬要测就得把整个 App 起起来——那样测到的是"服务能跑"，
+/// 而不是"单飞真的合并了"。
+#[test]
+fn followers_wait_for_the_leader() {
+    let cache = Arc::new(Cache::new(true, Duration::from_secs(60), 64));
+    let key = "same-key";
+
+    let leader = {
+        let c = Arc::clone(&cache);
+        std::thread::spawn(move || match c.enter("ns", key) {
+            Some(Admission::Leader(g)) => {
+                // 模拟一次 20ms 的查询，跟随方必须等在这段窗口里。
+                std::thread::sleep(Duration::from_millis(20));
+                let resp = Response::json_with(b"{\"ok\":true}", Status::OK);
+                c.finish(g, "ns", key, Some(&resp), Some(Duration::from_secs(30)));
+            }
+            other => panic!("第一个进入的必须是领头方，实际 {other:?}"),
+        })
+    };
+    // 等领头方先登记，否则下面的线程可能自己也当上领头方。
+    std::thread::sleep(Duration::from_millis(5));
+
+    let mut followers = Vec::new();
+    for _ in 0..6 {
+        let c = Arc::clone(&cache);
+        followers.push(std::thread::spawn(move || match c.enter("ns", key) {
+            Some(Admission::Follower(w)) => c.wait(w).is_some(),
+            other => panic!("领头的窗口里进来的都该是跟随方，实际 {other:?}"),
+        }));
+    }
+
+    leader.join().unwrap();
+    let served = followers
+        .into_iter()
+        .map(|f| f.join().unwrap())
+        .filter(|ok| *ok)
+        .count();
+    assert_eq!(served, 6, "6 个跟随请求都该拿到领头方那一份");
+    assert_eq!(cache.stats().coalesced(), 6);
+    assert_eq!(cache.stats().waited(), 6);
+}
+
+/// 领头方算出来的是"不该缓存"的响应（5xx / 流式）时，跟随方必须被放走
+/// 自己去算 —— 不能让整批请求跟着吃这个错误。
+#[test]
+fn followers_are_set_free_when_the_leader_skips() {
+    let cache = Arc::new(Cache::new(true, Duration::from_secs(60), 64));
+    let key = "bad-key";
+
+    let leader = {
+        let c = Arc::clone(&cache);
+        std::thread::spawn(move || match c.enter("ns", key) {
+            Some(Admission::Leader(g)) => {
+                std::thread::sleep(Duration::from_millis(20));
+                // 不写缓存，直接放手。
+                c.finish(g, "ns", key, None, Some(Duration::from_secs(30)));
+            }
+            other => panic!("第一个进入的必须是领头方，实际 {other:?}"),
+        })
+    };
+    std::thread::sleep(Duration::from_millis(5));
+
+    let mut followers = Vec::new();
+    for _ in 0..3 {
+        let c = Arc::clone(&cache);
+        followers.push(std::thread::spawn(move || match c.enter("ns", key) {
+            Some(Admission::Follower(w)) => c.wait(w).is_none(),
+            other => panic!("领头的窗口里进来的都该是跟随方，实际 {other:?}"),
+        }));
+    }
+
+    leader.join().unwrap();
+    for f in followers {
+        assert!(f.join().unwrap(), "跟随方必须被放走，而不是一直等到超时");
+    }
+    assert_eq!(cache.stats().abandoned(), 3);
+    assert_eq!(cache.stats().coalesced(), 0);
 }
 
 #[test]

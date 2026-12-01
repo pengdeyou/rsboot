@@ -120,12 +120,28 @@ fn expand_cacheable(attr: TokenStream2, item: TokenStream2) -> syn::Result<Token
                 let ctx = #ctx;
                 #eligible
             };
+            // 回源登记（单飞）。顺序必须是 命中 → 登记：
+            // 命中不摸登记表的锁，冷路径才付这份成本。
+            let mut __leader: ::core::option::Option<::rsboot::cache::FlightGuard> =
+                ::core::option::Option::None;
             if __eligible {
                 if let (::core::option::Option::Some(__c), ::core::option::Option::Some(__k)) =
                     (__cache.as_deref(), __key.as_deref())
                 {
                     if let ::core::option::Option::Some(__hit) = __c.get(#ns, __k) {
                         return __hit;
+                    }
+                    if let ::core::option::Option::Some(__admission) = __c.enter(#ns, __k) {
+                        match __admission {
+                            ::rsboot::cache::Admission::Leader(__g) => __leader = Some(__g),
+                            ::rsboot::cache::Admission::Follower(__w) => {
+                                // 等到了就直接返回；等不到（对方放弃缓存 / 超时）
+                                // 就往下自己算，绝不把它的失败复制给整批请求。
+                                if let ::core::option::Option::Some(__hit) = __c.wait(__w) {
+                                    return __hit;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -138,11 +154,22 @@ fn expand_cacheable(attr: TokenStream2, item: TokenStream2) -> syn::Result<Token
                 let resp = &__resp;
                 __eligible && !(#unless)
             };
-            if __store {
-                if let (::core::option::Option::Some(__c), ::core::option::Option::Some(__k)) =
-                    (__cache.as_deref(), __key.as_deref())
-                {
-                    __c.put(#ns, __k, &__resp, #ttl);
+            // 领头方无论写不写都要收尾：`finish` 里 drop 会把 done 标上，
+            // 否则等待者只能靠 `coalesce_wait_ms` 超时才脱身。
+            if let (::core::option::Option::Some(__c), ::core::option::Option::Some(__k)) =
+                (__cache.as_deref(), __key.as_deref())
+            {
+                if __store {
+                    match __leader {
+                        ::core::option::Option::Some(__g) => {
+                            __c.finish(__g, #ns, __k, Some(&__resp), #ttl)
+                        }
+                        ::core::option::Option::None => {
+                            __c.put(#ns, __k, &__resp, #ttl);
+                        }
+                    }
+                } else if let ::core::option::Option::Some(__g) = __leader {
+                    __c.finish(__g, #ns, __k, ::core::option::Option::None, #ttl);
                 }
             }
             __resp

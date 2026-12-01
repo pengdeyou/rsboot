@@ -115,23 +115,52 @@ fn rename(...) -> Response { ... }
 | `cache.enabled` | `true` | 总开关。关掉后宏里的查表全部短路 |
 | `cache.ttl` | `60` | 默认 TTL（秒）。属性里写 `ttl` 会覆盖 |
 | `cache.max_entries` | `4096` | 每个命名空间的条目上限 |
+| `cache.coalesce` | `true` | 回源合并（单飞）开关 |
+| `cache.coalesce_wait_ms` | `2000` | 跟随方最多等多久，超时自己去算 |
 | `cache.mark` | `false` | 命中时加 `x-cache: HIT`。默认关：响应头是接口契约的一部分 |
 
 缓存句柄是**进程级**的：`App` 建一份，各 worker 指向同一份存储。不这么做的话命中率
 会按 worker 数除以 N，看起来像"时灵时不灵"。
 
-`App::cache()` 与 `Cache::stats()` 给出 `hits / misses / puts / skips / evictions / expired`，
-可以直接接到 `/metrics`。
+`App::cache()` 与 `Cache::stats()` 给出 `hits / misses / puts / skips / evictions /
+expired / waited / coalesced / abandoned`，`rsboot_ops::Metrics::scrape_with(ctx)`
+会把它们出成 `rsboot_cache_events_total{event=...}` 与 `rsboot_cache_hit_ratio`
+（没有样本时不输出命中率：0 和"还没请求"是两件事）。
+
+## 回源合并（单飞）
+
+缓存没命中时，一百个并发会让同一毫秒打一百次数据库——TTL 再长也挡不住"刚失效
+/ 刚重启"那一波。所以冷路径是有登记的：
+
+1. `Cache::get` 未命中后 `Cache::enter(key)` 抢占登记：抢到的当**领头方**去跑 handler，
+   抢不到的是**跟随方**。
+2. 领头方算完 `Cache::finish(...)` 把响应写进缓存，然后标 done、摘登记。
+3. 跟随方**睡 1ms 再看一眼**（`rsboot::sleep` 在协程里只让出执行权，不焊线程），
+   醒来先看缓存再看 done：有值就直接拿走，没值说明领头方那条响应本身不该缓存
+   （5xx / 流式 / `set-cookie`），跟随方各自去算。
+
+为什么不在 `Mutex`/`Condvar` 上等：这个进程的 handler 跑在协程上，worker 线程
+只有几条。阻塞等待会把整条线程焊死，一个 50ms 的慢查询就能让所有并发请求一起变慢。
+
+三条兜底：
+
+- 领头方 panic 也安全：收尾靠 `Drop`，栈展开同样会跑，跟随方不会一直挂着。
+- `cache.coalesce_wait_ms`（默认 2000）到点就放人：宁可重复算一次，也不让请求无限等。
+- 跟随方各自回源时不再登记，避免"等待超时 → 全员又各自登记"的雪崩。
+
+跨进程不合并：两个实例各自登记，这是 Redis 后端也解决不了的（那需要分布式锁）。
+所以单飞省的是**单机内的重复查询**，多实例下每个实例各算一次。
 
 ## 明确不做
 
-**并发回源合并（single-flight）**。同一毫秒一百个未命中会同时打一百次数据库。
-真要做需要"首个请求占坑、其余等待"的状态机，以及等待方超时后要不要自己回源的语义；
-在那之前，诚实的做法是把 TTL 调长，而不是假装已经解决。
+饿汉式预热（没有"启动时把热点灌进缓存"的机制）。真需要就写个 `init` 阶段把
+handler 逻辑跑一遍再塞进去；框架层加这个等于替你决定"哪些是热点"。
 
 ## 测试
 
 `tests/Cache.rs` 断言的是"第二次没有再进 handler"，而不是"响应字节一样"——后者在
 缓存整条链路都没生效时也会绿（handler 自己返回的当然一样），等于安慰剂。
 覆盖：命中、路径参数分条、查询串分条、`condition` 短路、非 2xx 不缓存、
-写后失效、带凭证不缓存、`no-store` 绕过、没装缓存时行为不变。
+写后失效、带凭证不缓存、`no-store` 绕过、没装缓存时行为不变；单飞单独测：
+6 个跟随方共享领头方一次查询（`coalesced` = 6），以及领头方放弃缓存时
+跟随方必须被放走（`abandoned` = 3，而不是一直等到超时）。

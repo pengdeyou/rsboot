@@ -30,7 +30,10 @@ use std::hash::Hasher;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::cache::{CacheEntry, CacheStats, CacheStore, MemoryStore};
+use crate::cache::flights::Entry;
+use crate::cache::{
+    Admission, CacheEntry, CacheStats, CacheStore, FlightGuard, FlightWaiter, Flights, MemoryStore,
+};
 use crate::config::Config;
 use crate::web::http::Method;
 use crate::web::request::Request;
@@ -46,6 +49,10 @@ pub struct Cache {
     /// 命中时是否加一行 `x-cache: HIT`。默认关：响应头是接口契约的一部分，
     /// 不该因为"开了缓存"就多出一个字段。排查时才打开。
     mark: bool,
+    /// 单飞登记处。`None` = 关掉了回源合并（`cache.coalesce = false`）。
+    flights: Option<Arc<Flights>>,
+    /// 跟随方最多等多久（拿不到就自己算）。
+    coalesce_wait: Duration,
     stats: Arc<CacheStats>,
     stores: Mutex<HashMap<String, Arc<dyn CacheStore>>>,
 }
@@ -73,6 +80,8 @@ impl Cache {
             ttl,
             max_entries: max_entries.max(1),
             mark: false,
+            flights: Some(Flights::new()),
+            coalesce_wait: Duration::from_millis(2000),
             stats: Arc::new(CacheStats::default()),
             stores: Mutex::new(HashMap::new()),
         }
@@ -108,7 +117,78 @@ impl Cache {
             .ok()
             .flatten()
             .unwrap_or(false);
+        // 回源合并默认开：它省的是"同一毫秒的一批重复查询"，代价只是一张
+        // 登记表。真出问题时用 `cache.coalesce = false` 关掉。
+        if !config
+            .get_bool("cache.coalesce")
+            .ok()
+            .flatten()
+            .unwrap_or(true)
+        {
+            c.flights = None;
+        }
+        c.coalesce_wait = config
+            .get_int("cache.coalesce_wait_ms")
+            .ok()
+            .flatten()
+            .filter(|n| *n > 0)
+            .map(|n| Duration::from_millis(n as u64))
+            .unwrap_or(Duration::from_millis(2000));
         c
+    }
+
+    /// 打一个回源登记。返回 `None` 表示这次不参与合并（功能关掉 / 缓存关掉）。
+    ///
+    /// **顺序是"先 `get` 再 `enter`"**：命中根本不该登记，否则一次命中也要
+    /// 摸一次全局 map 的锁。
+    pub fn enter(&self, name: &str, key: &str) -> Option<Admission> {
+        let flights = self.flights.as_ref()?;
+        match flights.enter(key) {
+            Entry::Led(f) => Some(Admission::Leader(FlightGuard::new(
+                Arc::clone(flights),
+                key,
+                f,
+            ))),
+            Entry::Joined(f) => {
+                self.stats.record_waited();
+                Some(Admission::Follower(FlightWaiter::new(
+                    f,
+                    key,
+                    self.store(name),
+                    Arc::clone(&self.stats),
+                    self.coalesce_wait,
+                )))
+            }
+        }
+    }
+
+    /// 跟随方等结果。等到就按"命中"处理（带 `x-cache` 标记与计数）。
+    pub fn wait(&self, waiter: FlightWaiter) -> Option<Response> {
+        let entry = waiter.wait()?;
+        self.stats.record_hit();
+        let mut r = entry.into_response();
+        if self.mark {
+            r.headers.insert_static("x-cache", "HIT");
+        }
+        Some(r)
+    }
+
+    /// 领头方收尾：`resp = Some` 就写回并唤醒等待者，`None` 直接放手。
+    ///
+    /// 传 `None` 是有意义的：算出来是 500、或者是流式响应时，等待者必须
+    /// 被唤醒去自己算，而不是跟着一起吃这个错误。
+    pub fn finish(
+        &self,
+        guard: FlightGuard,
+        name: &str,
+        key: &str,
+        resp: Option<&Response>,
+        ttl: Option<Duration>,
+    ) {
+        if let Some(resp) = resp {
+            self.put(name, key, resp, ttl);
+        }
+        guard.finish();
     }
 
     pub fn disabled() -> Self {
