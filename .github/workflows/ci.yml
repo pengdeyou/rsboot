@@ -20,6 +20,11 @@ jobs:
       - name: Show toolchain
         run: rustup show
 
+      # 文件命名约定（文件名 = 主类型名）的守卫：README 里写的那条规则，
+      # 这里当失败项跑，免得新增文件慢慢漂回去。
+      - name: check file names
+        run: python3 scripts/check_file_names.py
+
       - name: cargo fmt --check
         run: cargo fmt --all -- --check
 

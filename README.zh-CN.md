@@ -400,6 +400,11 @@ pub mod request;
 集成测试与示例同样按这条规则：`tests/Co.rs`、`examples/Hello.rs`，Cargo 的
 test/example 目标名随之变成 `cargo test --test Co`、`cargo run --example Hello`。
 
+这条约定不是口头约定：`scripts/check_file_names.py` 会检查文件名是否 PascalCase、
+文件里有没有同名顶层类型、`#[path]` 挂载的模块标识符是否 snake_case，CI 里当
+失败项跑。模块聚合文件（`runtime/app/Lifecycle.rs`、`server/Worker.rs`、
+`server/mn/Co.rs`、`claw/Markdown.rs`）在脚本里带理由单独白名单。
+
 ## 设计亮点
 
 1. **零第三方运行时。** HTTP/1.1 解析、keep-alive 连接管理、`writev` 批量写、poll 循环、M:N 调度器全部在仓库内。依赖层级是 serde 级，不是 tokio 级。少一层活动部件，也不用把版本绑在某个异步运行时的内部实现上。
