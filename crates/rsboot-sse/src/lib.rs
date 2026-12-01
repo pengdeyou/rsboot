@@ -123,7 +123,7 @@ impl Default for Sse {
 impl Sse {
     /// 心跳 15 秒：比大多数代理的 60 秒空闲阈值短得多，留了三次余量。
     ///
-    /// 心跳只是"发一条注释帧"的阈值，实际轮询按 [`TICK`] 走。
+    /// 心跳只是"发一条注释帧"的阈值，实际轮询按内部常量 `TICK`（50 ms）走。
     pub fn new() -> Self {
         Self {
             heartbeat: Duration::from_secs(15),

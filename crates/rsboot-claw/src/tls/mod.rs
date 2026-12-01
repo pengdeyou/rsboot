@@ -39,7 +39,7 @@ pub mod rsa;
 pub mod sha256;
 #[path = "Sha512.rs"]
 pub mod sha512;
-#[path = "Error12.rs"]
+#[path = "Tls12.rs"]
 pub mod tls12;
 #[path = "Fe.rs"]
 pub mod x25519;

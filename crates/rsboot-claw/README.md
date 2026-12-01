@@ -51,13 +51,13 @@ handler 是 `Fn(&Page) -> Vec<String>`，同步调用，**返回什么就抓什�
 
 | 层 | 文件 | 干什么 |
 | --- | --- | --- |
-| Scheduler | `frontier.rs` | 按 host 分桶的待抓队列、去重、深度、per-host 限速 |
-| Downloader | `http.rs` | HTTP/1.1 GET、keep-alive 复用、重定向、chunked |
-| Middleware | `middleware.rs` | 发出前改写（UA 轮换/加头）、响应后判定、出错时决定重试 |
-| Parser | `html.rs` | 链接 / 标题 / 描述 / canonical / `<base>` / 可见文本 |
-| Policy | `robots.rs` | Allow / Disallow / Crawl-delay / Sitemap |
-| Pipeline | `pipeline.rs` | 结果旁路：`Sink` trait + `JsonlSink`（一行一页）+ `CollectSink` |
-| Item | `lib.rs` `Page` | 交给 handler 的结果 |
+| Scheduler | `Frontier.rs` | 按 host 分桶的待抓队列、去重、深度、per-host 限速 |
+| Downloader | `Client.rs` | HTTP/1.1 GET、keep-alive 复用、重定向、chunked |
+| Middleware | `Middleware.rs` | 发出前改写（UA 轮换/加头）、响应后判定、出错时决定重试 |
+| Parser | `Link.rs` | 链接 / 标题 / 描述 / canonical / `<base>` / 可见文本 |
+| Policy | `Robots.rs` | Allow / Disallow / Crawl-delay / Sitemap |
+| Pipeline | `Pipeline.rs` | 结果旁路：`Sink` trait + `JsonlSink`（一行一页）+ `CollectSink` |
+| Item | `Document.rs` `Page` | 交给 handler 的结果 |
 
 ## 从哪些实现里 fork 了什么
 
@@ -68,7 +68,7 @@ handler 是 `Fn(&Page) -> Vec<String>`，同步调用，**返回什么就抓什�
 - `kumo`：Scrapy-for-Rust 的另一条路线，参考它"用 trait 描述 Spider"的做法，但这里用闭包 `Fn(&Page)` 更贴近 rsboot 的 handler 风格。
 - `fastCRW`：只借了它的"结果即 `Page`"命名。
 
-**为什么不直接依赖 `spider`**：它把 tokio、reqwest、chromium 一起带进来；一个零依赖框架的扩展 crate 装不下这些。同样、同样不引 `scraper`/`select`——它们的 CSS 选择器值钱，但爬虫 80% 的需求就是"取链接 + 取标题"，`html.rs` 两百多行就能覆盖。
+**为什么不直接依赖 `spider`**：它把 tokio、reqwest、chromium 一起带进来；一个零依赖框架的扩展 crate 装不下这些。同样、同样不引 `scraper`/`select`——它们的 CSS 选择器值钱，但爬虫 80% 的需求就是"取链接 + 取标题"，`Link.rs` 两百多行就能覆盖。
 
 ## 做了什么
 
@@ -92,11 +92,11 @@ handler 是 `Fn(&Page) -> Vec<String>`，同步调用，**返回什么就抓什�
   名字比较按 RFC 5280 只比属性内容，不比字节（`CN=AAA Certificate Services`
   在不同证书里可能一个是 PrintableString、一个是 UTF8String）。
 
-  实测 `examples/https.rs` 打通真实站点：`example.com`、`www.cloudflare.com`、
+  实测 `examples/Https.rs` 打通真实站点：`example.com`、`www.cloudflare.com`、
   `www.rust-lang.org`、`github.com` 全部 HTTP 200（含 Chacha 与 AES-128 两套套件、
   P-256/P-384/RSA-PSS 三种证书签名）。
 
-  **TLS 1.2 也支持**（`src/tls/tls12.rs`），只为"只有 1.2 的老站点"。范围刻意收窄：
+  **TLS 1.2 也支持**（`src/tls/Tls12.rs`），只为"只有 1.2 的老站点"。范围刻意收窄：
   只做 ECDHE + AEAD 的四个套件（ECDHE-ECDSA/RSA × AES-128-GCM / ChaCha20-Poly1305），
   CBC 一个都不列。理由不是省事——CBC 要 HMAC-then-encrypt 加 padding，Lucky13
   一类侧信道全从那儿长出来，而收益只是多开几个早该淘汰的站。同样不做：重协商、
@@ -157,11 +157,11 @@ router.get("/crawl/start", |_, _| {
 ## 踩过的坑
 
 - **"队列空了"不等于"没活了"**：worker 看到 `Empty` 就退出，而队列可能正好空在"某几发还在路上、抓完会推新链接"的那一刻。单站场景下这会直接把并发退化成 1（只有抢到种子的那个 worker 活着），而且尾部整段丢掉。现在 `Empty` 只在"队列没活 **且** 没有任何在飞的请求"时才报，否则给一个 1 ms 的 `Wait`。
-- **每连接一条线程的假服务端才测得准并发**：rsboot 的服务端是一个 event loop 跑 handler，在 handler 里 `sleep` 会把整个服务端串起来，并发恒为 1 —— 拿它测"并发上限"会假通过。`tests/crawl_e2e.rs` 里那个 `threaded_serve` 就是为此写的。
+- **每连接一条线程的假服务端才测得准并发**：rsboot 的服务端是一个 event loop 跑 handler，在 handler 里 `sleep` 会把整个服务端串起来，并发恒为 1 —— 拿它测"并发上限"会假通过。`tests/CrawlE2e.rs` 里那个 `threaded_serve` 就是为此写的。
 - **链接里的参数要真的插值**：一开始把链接写成 `/p/{n}` 字面量，8 个"不同"链接其实指向同一个 URL，表现成"入队判重 1 次 + 只抓到一页"，看着像 crawler 的 bug。rsboot 的参数路由是 `.get("/p/{n}")`，页面里的链接得由 handler 用 `req.param("n")` 拼出来。
 
 ## 测试
 
-- `url` / `html` / `robots` / `frontier`：纯逻辑单测，含等价写法去重、最长匹配、通配符、`$` 锚定、慢站不阻塞快站。
+- `Url.rs` / `Link.rs` / `Robots.rs` / `Frontier.rs`：纯逻辑单测，含等价写法去重、最长匹配、通配符、`$` 锚定、慢站不阻塞快站。
 - `http`：用真 `TcpListener` 起假服务器，覆盖 chunked、短读、keep-alive 复用、复用死连接重试、重定向成环、body 上限。
-- `tests/crawl_e2e.rs`：**用 rsboot 自己起一个站点**再爬它，验证 robots 拦截、重定向后的 URL 归属、回环页去重、`max_pages` 计数、sitemap 当种子、jsonl 行数、5xx 重试把页面救回来、UA 轮转与 `StaticHeaders` 真的写进了请求、断点续爬（中断 → 恢复 → 再跑一遍应零抓取）、`max_per_host` 之下的并发峰值（服务端自己数，见"踩过的坑"）、内容重复页被跳过后链接仍然继续走、`priority_fn` 能把"先详情后列表"的链接顺序翻过来、`deny` 掉的 `.pdf`/`.zip` 一次请求都没发出去、会话 cookie 真的被后续请求带上（关掉 jar 就 403）、连不上时不挂死。
+- `tests/CrawlE2e.rs`：**用 rsboot 自己起一个站点**再爬它，验证 robots 拦截、重定向后的 URL 归属、回环页去重、`max_pages` 计数、sitemap 当种子、jsonl 行数、5xx 重试把页面救回来、UA 轮转与 `StaticHeaders` 真的写进了请求、断点续爬（中断 → 恢复 → 再跑一遍应零抓取）、`max_per_host` 之下的并发峰值（服务端自己数，见"踩过的坑"）、内容重复页被跳过后链接仍然继续走、`priority_fn` 能把"先详情后列表"的链接顺序翻过来、`deny` 掉的 `.pdf`/`.zip` 一次请求都没发出去、会话 cookie 真的被后续请求带上（关掉 jar 就 403）、连不上时不挂死。

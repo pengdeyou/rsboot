@@ -18,7 +18,7 @@
 
 #[path = "Co.rs"]
 pub mod co;
-#[path = "CoReader.rs"]
+#[path = "Net.rs"]
 pub mod net;
 #[path = "Runtime.rs"]
 pub mod sched;

@@ -1,7 +1,7 @@
 //! 一行式统一响应。
 //!
 //! 形状固定为 `code` → `message` → `data` 三个字段，字段顺序与
-//! [`envelope`](super::envelope) 逐字节一致——所以开着 `http.envelope` 时，
+//! [`super::envelope`] 逐字节一致——所以开着 `http.envelope` 时，
 //! 这里的响应不会被二次包装。
 //!
 //! ```

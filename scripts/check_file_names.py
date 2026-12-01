@@ -33,6 +33,11 @@ AGGREGATE_FILES = {
     "src/server/mn/Co.rs",
     # HTML→Markdown 的模块级 API 是函数（to_markdown/text_blocks），Renderer 是实现细节
     "crates/rsboot-claw/src/Markdown.rs",
+    # TLS 1.2 分册：模块级 API 是 handshake()，Error12 只是这一版的专属错误类型
+    "crates/rsboot-claw/src/tls/Tls12.rs",
+    # 协程式 socket I/O 分册：read/write_some/install_db_hooks 是模块级 API，
+    # CoReader 只是给 BufReader 的适配器
+    "src/server/mn/Net.rs",
 }
 
 # 「一类一文件」的例外：同一个类型按平台各写一份（unix/kqueue、windows/IOCP），

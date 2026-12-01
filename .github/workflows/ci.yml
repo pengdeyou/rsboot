@@ -33,6 +33,13 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      # 文档也是交付物：改名之后断了 intra-doc link 会在 `cargo doc` 时才炸，
+      # 所以这一关和 clippy 一起跑。
+      - name: cargo doc
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps --workspace
+
   test:
     name: test
     runs-on: ubuntu-latest
