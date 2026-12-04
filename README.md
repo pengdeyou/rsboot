@@ -438,6 +438,12 @@ of requests. `cache.coalesce = false` turns it off, `cache.coalesce_wait_ms` (20
 the wait. Coalescing is per-process: two instances still query twice, which needs a
 distributed lock and is out of scope.
 
+`cache.enabled` / `cache.ttl` / `cache.mark` are **hot-reloadable**: the config watcher
+installs the new snapshot and then pushes it to subscribers, and the cache swaps three
+atomics in that callback — no rebuild, and no lock added to the request path. The other
+three keys stay startup-only: resizing a live namespace or tearing down the in-flight
+registry mid-request is worse than a restart, so they keep reporting "needs restart".
+
 ## Source file naming
 
 源码文件名 = 该文件的**主类型名**（PascalCase），模块标识符仍是 snake_case，

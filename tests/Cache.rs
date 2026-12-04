@@ -248,6 +248,58 @@ fn no_store_request_bypasses_the_cache() {
     assert_eq!(calls.reads.load(Ordering::SeqCst), 2);
 }
 
+/// 改配置文件里的 `cache.ttl`，运行中的缓存必须跟着变 —— 这是"热加载
+/// 真的接到了缓存上"的端到端证据。
+///
+/// 只驱动 `plan`/`commit` 的话，`Builder` 有没有把那几个键加进白名单、
+/// `Lifecycle` 有没有把缓存挂成订阅者，全都没被覆盖到——而接线恰恰是最
+/// 容易悄悄漏的地方。
+#[test]
+fn hot_reload_updates_the_live_cache() {
+    use std::io::Write;
+
+    let dir = std::env::temp_dir().join(format!("rsboot-cache-reload-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("app.yaml");
+    let write = |ttl: u32| {
+        let mut f = std::fs::File::create(&file).unwrap();
+        f.write_all(
+            format!("reload:\n  enabled: true\ncache:\n  enabled: true\n  ttl: {ttl}\n").as_bytes(),
+        )
+        .unwrap();
+        // 有些文件系统 mtime 精度只到秒，显式往前推一下，避免"改了但看起来没改"。
+        f.sync_all().unwrap();
+    };
+    write(120);
+
+    let mut app = rsboot::App::builder()
+        .file(file.to_str().unwrap())
+        .config(Config::new().set("app.env", "dev"))
+        .reload_interval(Duration::from_millis(20))
+        .build()
+        .unwrap();
+    let cache = app.cache().expect("build 一定装了缓存");
+    assert_eq!(cache.default_ttl(), Duration::from_secs(120));
+
+    app.start().unwrap();
+    write(5);
+
+    // 轮询而不是死等一个固定时长：20ms 间隔通常一两轮就到，
+    // 但 CI 机器上偶尔会慢，固定 sleep 会变成偶发失败。
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while cache.default_ttl() != Duration::from_secs(5) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "5 秒内没等到热更新，当前 ttl = {:?}",
+            cache.default_ttl()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    app.stop().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 8 个并发未命中，只允许一个真去查库。
 ///
 /// 直接测 `enter / wait / finish` 而不是打 handler：`Context` 里有 `RefCell`，

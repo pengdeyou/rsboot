@@ -8,6 +8,8 @@ pub struct ReloadSpec {
     /// 代码层的配置（重放分层时作为最高优先级输入）
     pub base: Config,
     pub env_prefix: Option<String>,
+    /// 生效后要通知的人。空 = 只换快照，没人关心细节。
+    pub subscribers: Vec<super::Subscriber>,
 }
 
 impl ReloadSpec {
@@ -18,6 +20,7 @@ impl ReloadSpec {
             interval: Duration::from_secs(1),
             base: Config::new(),
             env_prefix: None,
+            subscribers: Vec::new(),
         }
     }
 }

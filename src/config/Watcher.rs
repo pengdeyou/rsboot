@@ -26,6 +26,12 @@ pub use reload_event::ReloadEvent;
 pub mod reload_spec;
 pub use reload_spec::ReloadSpec;
 
+/// 配置热更新后要被通知的人。
+///
+/// 为什么不是"让需要热更的模块每秒自己读一次配置"：那样每个请求都得摸一次
+/// `RwLock`；而热更新本来就是很久才来一次的冷事件，让写侧推一次才对。
+pub type Subscriber = Arc<dyn Fn(&Config) + Send + Sync>;
+
 /// 持有它就相当于"热加载开着"，`Drop` 即停。
 pub struct Watcher {
     stop: Arc<AtomicBool>,
@@ -36,9 +42,14 @@ impl Watcher {
     pub fn spawn(slot: Arc<RwLock<Arc<Config>>>, spec: ReloadSpec) -> std::io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let stop_thread = Arc::clone(&stop);
+        // 基准时间在**调用方线程**里取，不能等线程跑起来再取：
+        // `spawn` 一返回，调用方可能立刻就去改配置文件，而新线程还没开始
+        // 第一次轮询——那时它取到的基准已经是"改完之后"的 mtime，这次改动
+        // 就永远看不见了。基准先定死，改动才一定落在基准之后。
+        let baseline = mtime(&spec.path);
         let handle = std::thread::Builder::new()
             .name("rsboot-config-reload".to_string())
-            .spawn(move || run(slot, spec, stop_thread))?;
+            .spawn(move || run(slot, spec, stop_thread, baseline))?;
         Ok(Self {
             stop,
             handle: Some(handle),
@@ -65,8 +76,12 @@ impl Drop for Watcher {
     }
 }
 
-fn run(slot: Arc<RwLock<Arc<Config>>>, spec: ReloadSpec, stop: Arc<AtomicBool>) {
-    let mut last = mtime(&spec.path);
+fn run(
+    slot: Arc<RwLock<Arc<Config>>>,
+    spec: ReloadSpec,
+    stop: Arc<AtomicBool>,
+    mut last: Option<SystemTime>,
+) {
     while !stop.load(Ordering::Relaxed) {
         std::thread::sleep(spec.interval);
         if stop.load(Ordering::Relaxed) {
@@ -83,13 +98,34 @@ fn run(slot: Arc<RwLock<Arc<Config>>>, spec: ReloadSpec, stop: Arc<AtomicBool>) 
             Ok((fresh, _, _)) => {
                 let current = read_slot(&slot);
                 let (merged, event) = plan(&current, &fresh, &spec.hot);
-                if matches!(event, ReloadEvent::Applied(_)) {
-                    write_slot(&slot, Arc::new(merged));
-                }
+                // 先报"生效了"，再让订阅方报各自的细节：日志读起来是
+                // 一条结论加它的展开，而不是先冒出三条细节再补一句总结。
                 report(&event);
+                commit(&slot, &spec, merged, &event);
             }
             Err(e) => report(&ReloadEvent::Failed(e.to_string())),
         }
+    }
+}
+
+/// 换快照并通知订阅方。
+///
+/// 抽成函数是为了能在单测里直接驱动：轮询线程只能靠"睡一下再看"，
+/// 那种断言迟早会偶发失败。
+///
+/// 先 `write_slot` 再通知：订阅方拿到的就是读者此刻能读到的那一份，
+/// 不会出现"缓存按新 TTL 走、而 `ctx.config()` 还是旧值"的窗口。
+fn commit(slot: &RwLock<Arc<Config>>, spec: &ReloadSpec, merged: Config, event: &ReloadEvent) {
+    let ReloadEvent::Applied(keys) = event else {
+        return;
+    };
+    if keys.is_empty() {
+        return;
+    }
+    let next = Arc::new(merged);
+    write_slot(slot, Arc::clone(&next));
+    for f in &spec.subscribers {
+        f(&next);
     }
 }
 
@@ -188,6 +224,53 @@ mod tests {
             c = c.set(*k, *v);
         }
         c
+    }
+
+    /// 订阅方在换快照之后被叫到，且拿到的是**新的那一份**。
+    #[test]
+    fn subscribers_see_the_snapshot_that_was_installed() {
+        let old = cfg(&[("cache.ttl", "60")]);
+        let slot = RwLock::new(Arc::new(old));
+        let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+
+        let mut spec = ReloadSpec::new("nope.yaml");
+        spec.hot = vec!["cache.*".to_string()];
+        let probe = Arc::clone(&seen);
+        spec.subscribers.push(Arc::new(move |c: &Config| {
+            probe
+                .lock()
+                .unwrap()
+                .push(c.get("cache.ttl").unwrap_or("-").to_string());
+        }));
+
+        let fresh = cfg(&[("cache.ttl", "5")]);
+        let (merged, event) = plan(&slot.read().unwrap(), &fresh, &spec.hot);
+        commit(&slot, &spec, merged, &event);
+
+        assert_eq!(slot.read().unwrap().get("cache.ttl"), Some("5"));
+        assert_eq!(*seen.lock().unwrap(), vec!["5".to_string()]);
+    }
+
+    /// 没有键真正生效时不许打扰订阅方（也不需要换快照）。
+    #[test]
+    fn subscribers_are_not_called_when_nothing_applied() {
+        let old = cfg(&[("cache.ttl", "60")]);
+        let slot = RwLock::new(Arc::new(old));
+        let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+
+        let mut spec = ReloadSpec::new("nope.yaml");
+        spec.hot = vec!["log.*".to_string()];
+        let counter = Arc::clone(&hits);
+        spec.subscribers.push(Arc::new(move |_: &Config| {
+            counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }));
+
+        let fresh = cfg(&[("cache.ttl", "5")]); // 不在白名单
+        let (merged, event) = plan(&slot.read().unwrap(), &fresh, &spec.hot);
+        commit(&slot, &spec, merged, &event);
+
+        assert_eq!(slot.read().unwrap().get("cache.ttl"), Some("60"));
+        assert_eq!(hits.load(std::sync::atomic::Ordering::Relaxed), 0);
     }
 
     #[test]

@@ -27,6 +27,7 @@
 
 use std::collections::HashMap;
 use std::hash::Hasher;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -43,12 +44,17 @@ use crate::web::response::Response;
 const SEP: char = '\u{1f}';
 
 pub struct Cache {
-    enabled: bool,
-    ttl: Duration,
+    /// 三个热更新旋钮放在原子量里：读侧只是一条 relay 载入，写侧是热加载
+    /// 线程，两边都不用建锁。`max_entries` / `coalesce` 不在其中——见
+    /// [`Cache::apply_config`] 的说明。
+    enabled: AtomicBool,
+    /// 默认 TTL 的毫秒数。存整数而不是 `Duration`，因为 `AtomicU64` 塞不下
+    /// 一个自带纳秒字段的结构体。
+    ttl_ms: AtomicU64,
     max_entries: usize,
     /// 命中时是否加一行 `x-cache: HIT`。默认关：响应头是接口契约的一部分，
     /// 不该因为"开了缓存"就多出一个字段。排查时才打开。
-    mark: bool,
+    mark_hits: AtomicBool,
     /// 单飞登记处。`None` = 关掉了回源合并（`cache.coalesce = false`）。
     flights: Option<Arc<Flights>>,
     /// 跟随方最多等多久（拿不到就自己算）。
@@ -60,10 +66,10 @@ pub struct Cache {
 impl std::fmt::Debug for Cache {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Cache")
-            .field("enabled", &self.enabled)
-            .field("ttl", &self.ttl)
+            .field("enabled", &self.is_enabled())
+            .field("ttl", &self.default_ttl())
             .field("max_entries", &self.max_entries)
-            .field("mark", &self.mark)
+            .field("mark", &self.marks_hits())
             .field(
                 "namespaces",
                 &self.stores.lock().map(|g| g.len()).unwrap_or(0),
@@ -76,10 +82,10 @@ impl std::fmt::Debug for Cache {
 impl Cache {
     pub fn new(enabled: bool, ttl: Duration, max_entries: usize) -> Self {
         Self {
-            enabled,
-            ttl,
+            enabled: AtomicBool::new(enabled),
+            ttl_ms: AtomicU64::new(ttl.as_millis() as u64),
             max_entries: max_entries.max(1),
-            mark: false,
+            mark_hits: AtomicBool::new(false),
             flights: Some(Flights::new()),
             coalesce_wait: Duration::from_millis(2000),
             stats: Arc::new(CacheStats::default()),
@@ -91,50 +97,49 @@ impl Cache {
     /// 本身就是显式选择，不该再要求先配一段 YAML 才生效。
     ///
     /// 可配：`cache.enabled`、`cache.ttl`（默认 TTL，秒）、`cache.max_entries`、
-    /// `cache.mark`（命中时加 `x-cache: HIT`）。
+    /// `cache.mark`（命中时加 `x-cache: HIT`）、`cache.coalesce`、
+    /// `cache.coalesce_wait_ms`。
     pub fn from_config(config: &Config) -> Self {
-        let enabled = config
-            .get_bool("cache.enabled")
-            .ok()
-            .flatten()
-            .unwrap_or(true);
-        let ttl = config
-            .get_int("cache.ttl")
-            .ok()
-            .flatten()
-            .filter(|n| *n > 0)
-            .map(|n| Duration::from_secs(n as u64))
-            .unwrap_or(Duration::from_secs(60));
-        let max = config
-            .get_int("cache.max_entries")
-            .ok()
-            .flatten()
-            .filter(|n| *n > 0)
-            .unwrap_or(4096) as usize;
-        let mut c = Self::new(enabled, ttl, max);
-        c.mark = config
-            .get_bool("cache.mark")
-            .ok()
-            .flatten()
-            .unwrap_or(false);
+        let s = Settings::of(config);
+        let mut c = Self::new(s.enabled, s.ttl, s.max_entries);
+        c.mark_hits.store(s.mark, Ordering::Relaxed);
         // 回源合并默认开：它省的是"同一毫秒的一批重复查询"，代价只是一张
         // 登记表。真出问题时用 `cache.coalesce = false` 关掉。
-        if !config
-            .get_bool("cache.coalesce")
-            .ok()
-            .flatten()
-            .unwrap_or(true)
-        {
+        if !s.coalesce {
             c.flights = None;
         }
-        c.coalesce_wait = config
-            .get_int("cache.coalesce_wait_ms")
-            .ok()
-            .flatten()
-            .filter(|n| *n > 0)
-            .map(|n| Duration::from_millis(n as u64))
-            .unwrap_or(Duration::from_millis(2000));
+        c.coalesce_wait = s.coalesce_wait;
         c
+    }
+
+    /// 热加载：把 `cache.enabled` / `cache.ttl` / `cache.mark` 换成新的，
+    /// 返回人话差异（`cache.ttl 30s → 60s`）给调用方去写日志。
+    ///
+    /// **只动这三个**。`max_entries` 决定已经建好的命名空间的容量，`coalesce`
+    /// 决定登记表存不存在——中途换容量或拆表，等于让正在飞的请求撞上"结构
+    /// 突然变了"，收益远不如重启一次。它们仍然只在启动期读，改了框架会照
+    /// 常提示"需要重启"。
+    ///
+    /// 改 TTL 只影响**之后**写进来的条目：已经存着的条目各有自己的到期
+    /// 时间，把 TTL 调短不会立刻清空旧数据。想立即生效用 `cache.clear()`。
+    pub fn apply_config(&self, config: &Config) -> Vec<String> {
+        let s = Settings::of(config);
+        let mut changed = Vec::new();
+
+        let old = self.enabled.swap(s.enabled, Ordering::Relaxed);
+        if old != s.enabled {
+            changed.push(format!("cache.enabled {old} → {}", s.enabled));
+        }
+        let new_ms = s.ttl.as_millis() as u64;
+        let old = self.ttl_ms.swap(new_ms, Ordering::Relaxed);
+        if old != new_ms {
+            changed.push(format!("cache.ttl {}s → {}s", old / 1000, new_ms / 1000));
+        }
+        let old = self.mark_hits.swap(s.mark, Ordering::Relaxed);
+        if old != s.mark {
+            changed.push(format!("cache.mark {old} → {}", s.mark));
+        }
+        changed
     }
 
     /// 打一个回源登记。返回 `None` 表示这次不参与合并（功能关掉 / 缓存关掉）。
@@ -167,7 +172,7 @@ impl Cache {
         let entry = waiter.wait()?;
         self.stats.record_hit();
         let mut r = entry.into_response();
-        if self.mark {
+        if self.marks_hits() {
             r.headers.insert_static("x-cache", "HIT");
         }
         Some(r)
@@ -196,11 +201,17 @@ impl Cache {
     }
 
     pub fn is_enabled(&self) -> bool {
-        self.enabled
+        self.enabled.load(Ordering::Relaxed)
     }
 
+    /// 当前默认 TTL。热更新后立刻变——`#[cacheable]` 不写 `ttl` 的走这个。
     pub fn default_ttl(&self) -> Duration {
-        self.ttl
+        Duration::from_millis(self.ttl_ms.load(Ordering::Relaxed))
+    }
+
+    /// 命中时是否加 `x-cache: HIT`。
+    pub fn marks_hits(&self) -> bool {
+        self.mark_hits.load(Ordering::Relaxed)
     }
 
     pub fn stats(&self) -> &CacheStats {
@@ -243,7 +254,7 @@ impl Cache {
         private: bool,
         methods: &[Method],
     ) -> Option<String> {
-        if !self.enabled {
+        if !self.is_enabled() {
             return None;
         }
         if !methods.contains(&req.method) {
@@ -318,7 +329,7 @@ impl Cache {
             Some(e) => {
                 self.stats.record_hit();
                 let mut r = e.into_response();
-                if self.mark {
+                if self.marks_hits() {
                     r.headers.insert_static("x-cache", "HIT");
                 }
                 Some(r)
@@ -335,7 +346,8 @@ impl Cache {
     pub fn put(&self, name: &str, key: &str, resp: &Response, ttl: Option<Duration>) -> bool {
         match CacheEntry::of(resp) {
             Some(e) => {
-                self.store(name).set(key, e, ttl.unwrap_or(self.ttl));
+                self.store(name)
+                    .set(key, e, ttl.unwrap_or_else(|| self.default_ttl()));
                 self.stats.record_put();
                 true
             }
@@ -439,10 +451,65 @@ fn lookup<'a>(req: &'a Request<'_>, param: &str) -> Option<&'a str> {
         .map(|(_, v)| v)
 }
 
+/// 配置里那几个旋钮的一次读取结果。
+///
+/// `from_config` 与 `apply_config` 共用这一份解析：像"0 算不算合法 TTL"、
+/// "没配时默认多少"这类判断只写一次，两处就不会跑偏。
+struct Settings {
+    enabled: bool,
+    ttl: Duration,
+    max_entries: usize,
+    mark: bool,
+    coalesce: bool,
+    coalesce_wait: Duration,
+}
+
+impl Settings {
+    fn of(config: &Config) -> Self {
+        Self {
+            enabled: config
+                .get_bool("cache.enabled")
+                .ok()
+                .flatten()
+                .unwrap_or(true),
+            ttl: config
+                .get_int("cache.ttl")
+                .ok()
+                .flatten()
+                .filter(|n| *n > 0)
+                .map(|n| Duration::from_secs(n as u64))
+                .unwrap_or(Duration::from_secs(60)),
+            max_entries: config
+                .get_int("cache.max_entries")
+                .ok()
+                .flatten()
+                .filter(|n| *n > 0)
+                .unwrap_or(4096) as usize,
+            mark: config
+                .get_bool("cache.mark")
+                .ok()
+                .flatten()
+                .unwrap_or(false),
+            coalesce: config
+                .get_bool("cache.coalesce")
+                .ok()
+                .flatten()
+                .unwrap_or(true),
+            coalesce_wait: config
+                .get_int("cache.coalesce_wait_ms")
+                .ok()
+                .flatten()
+                .filter(|n| *n > 0)
+                .map(|n| Duration::from_millis(n as u64))
+                .unwrap_or(Duration::from_millis(2000)),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::web::http::Method;
+    use crate::web::http::{Method, Status};
 
     fn req(path: &'static str, query: &'static str) -> Request<'static> {
         Request::new(Method::Get, path).with_query(query)
@@ -450,6 +517,87 @@ mod tests {
 
     fn cache() -> Cache {
         Cache::new(true, Duration::from_secs(60), 256)
+    }
+
+    fn cfg(pairs: &[(&str, &str)]) -> Config {
+        let mut c = Config::new();
+        for (k, v) in pairs {
+            c = c.set(*k, *v);
+        }
+        c
+    }
+
+    /// 热加载改 TTL：读侧立刻看到新值，且不用重建 `Cache`。
+    ///
+    /// "立刻"很关键——把 `ttl` 放在 `AtomicU64` 里而不是 `Mutex<Duration>`
+    /// 就是为了这条路径上不出现锁。
+    #[test]
+    fn apply_config_switches_ttl_and_records_the_delta() {
+        let c = cache();
+        assert_eq!(c.default_ttl(), Duration::from_secs(60));
+
+        let changed = c.apply_config(&cfg(&[("cache.ttl", "5")]));
+        assert_eq!(c.default_ttl(), Duration::from_secs(5));
+        assert_eq!(changed, vec!["cache.ttl 60s → 5s".to_string()]);
+
+        // 值没变就不该报告差异，否则每次热更都刷一条假日志。
+        assert!(c.apply_config(&cfg(&[("cache.ttl", "5")])).is_empty());
+    }
+
+    /// 关掉缓存后 `key()` 直接返回 `None`：请求连拼键都不做。
+    #[test]
+    fn apply_config_can_turn_the_cache_off() {
+        let c = cache();
+        let r = req("/u", "");
+        let methods = [Method::Get];
+        assert!(
+            c.key(&r, "ns", "u", &[], &[], false, &methods).is_some(),
+            "默认开着"
+        );
+
+        c.apply_config(&cfg(&[("cache.enabled", "false")]));
+        assert!(!c.is_enabled());
+        assert!(
+            c.key(&r, "ns", "u", &[], &[], false, &methods).is_none(),
+            "关掉之后不该再查缓存"
+        );
+
+        c.apply_config(&cfg(&[("cache.enabled", "true")]));
+        assert!(c.is_enabled());
+    }
+
+    /// `cache.mark` 热更后，命中立刻开始带 `x-cache` ——不用重启。
+    #[test]
+    fn apply_config_turns_on_the_hit_header() {
+        let c = cache();
+        c.put("ns", "k", &Response::json_with(b"{}", Status::OK), None);
+        assert!(
+            c.get("ns", "k").unwrap().headers.get("x-cache").is_none(),
+            "默认不打标记"
+        );
+
+        c.apply_config(&cfg(&[("cache.mark", "true")]));
+        assert_eq!(
+            c.get("ns", "k").unwrap().headers.get("x-cache"),
+            Some("HIT")
+        );
+    }
+
+    /// 不在热更范围内的旋钮不许被悄悄改掉。
+    #[test]
+    fn apply_config_leaves_structural_settings_alone() {
+        let c = cache();
+        // 配置文件把 max_entries 写小，运行中的命名空间容量不该变。
+        c.apply_config(&cfg(&[("cache.max_entries", "2")]));
+        for i in 0..5 {
+            c.put(
+                "ns",
+                &format!("k{i}"),
+                &Response::json_with(b"{}", Status::OK),
+                None,
+            );
+        }
+        assert_eq!(c.store("ns").len(), 5, "容量仍是最初的 256");
     }
 
     #[test]

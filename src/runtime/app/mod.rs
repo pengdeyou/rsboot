@@ -76,6 +76,7 @@ impl ReloadPlan {
             interval: self.interval,
             base: self.base.clone(),
             env_prefix: self.prefix.clone(),
+            subscribers: Vec::new(),
         }
     }
 }

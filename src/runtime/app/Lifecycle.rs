@@ -17,7 +17,21 @@ impl App {
         crate::web::exception::install_panic_hook();
         // 热加载先起：迁移/模块启动期间改配置也能被接住
         if let Some(plan) = &self.reload {
-            match crate::config::watcher::Watcher::spawn(self.ctx.config_slot(), plan.to_spec()) {
+            let mut spec = plan.to_spec();
+            // 缓存是唯一"配置真的能热更"的运行期状态：把句柄挂成订阅者，
+            // 热加载一换快照就顺手把它那几个原子量也换掉。没装缓存时
+            // （理论上不会，`build()` 一定装）就只是没人订阅。
+            if let Ok(cache) = self.ctx.state::<std::sync::Arc<crate::cache::Cache>>() {
+                let c = std::sync::Arc::clone(&cache);
+                drop(cache);
+                spec.subscribers
+                    .push(std::sync::Arc::new(move |cfg: &crate::config::Config| {
+                        for line in c.apply_config(cfg) {
+                            eprintln!("[rsboot] 缓存配置已热更新：{line}");
+                        }
+                    }));
+            }
+            match crate::config::watcher::Watcher::spawn(self.ctx.config_slot(), spec) {
                 Ok(w) => self.watcher = Some(w),
                 Err(e) => {
                     return Err(self.unwind(Error::Lifecycle(format!("启动配置热加载失败：{e}"))))

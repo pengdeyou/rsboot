@@ -181,13 +181,26 @@ impl Builder {
 
         let reload_enabled = config.get_bool("reload.enabled")?.unwrap_or(false);
         let reload = match (&self.file, reload_enabled) {
-            (Some(f), true) => Some(ReloadPlan {
-                base: self.config.clone(),
-                path: PathBuf::from(f),
-                prefix: self.env_prefix.clone(),
-                hot: self.hot.clone(),
-                interval: self.reload_interval,
-            }),
+            (Some(f), true) => {
+                // 缓存的三个旋钮在 `Cache::apply_config` 里是真的会变的，
+                // 所以无条件列进白名单——否则用户把 `cache.ttl` 写进配置、
+                // 改了却只收到一条"需要重启"，而它本来不必重启。
+                // `cache.max_entries` / `cache.coalesce` 不在此列：换容量或
+                // 拆登记表都得让正在飞的请求撞上结构变化，重启更干净。
+                let mut hot = self.hot.clone();
+                for key in ["cache.enabled", "cache.ttl", "cache.mark"] {
+                    if !hot.iter().any(|p| p == key) {
+                        hot.push(key.to_string());
+                    }
+                }
+                Some(ReloadPlan {
+                    base: self.config.clone(),
+                    path: PathBuf::from(f),
+                    prefix: self.env_prefix.clone(),
+                    hot,
+                    interval: self.reload_interval,
+                })
+            }
             _ => None,
         };
 
