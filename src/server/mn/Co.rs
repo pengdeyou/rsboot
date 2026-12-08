@@ -14,13 +14,10 @@ use std::arch::global_asm;
 use std::cell::{Cell, RefCell};
 use std::time::Instant;
 
-#[path = "TaskState.rs"]
 pub mod task_state;
 pub use task_state::TaskState;
-#[path = "Task.rs"]
 pub mod task;
 pub use task::Task;
-#[path = "TaskPtr.rs"]
 pub mod task_ptr;
 pub use task_ptr::TaskPtr;
 

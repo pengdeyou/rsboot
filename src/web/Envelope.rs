@@ -37,7 +37,6 @@ use crate::web::http::Status;
 use crate::web::request::Request;
 use crate::web::response::{IntoResponse, Response};
 
-#[path = "Api.rs"]
 pub mod api;
 pub use api::Api;
 

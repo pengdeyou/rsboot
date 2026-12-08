@@ -22,7 +22,6 @@ use rsbatis::{Dialect, Engine, Session, Sql};
 use crate::config::{Config, Environment};
 use crate::error::{Error, Result};
 
-#[path = "DbHealth.rs"]
 pub mod db_health;
 pub use db_health::DbHealth;
 

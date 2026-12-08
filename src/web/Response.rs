@@ -12,13 +12,10 @@ use crate::web::error::ApiError;
 use crate::web::http::Headers;
 use crate::web::http::Status;
 
-#[path = "ChunkSink.rs"]
 pub mod chunk_sink;
 pub use chunk_sink::ChunkSink;
-#[path = "StreamBody.rs"]
 pub mod stream_body;
 pub use stream_body::StreamBody;
-#[path = "IntoResponse.rs"]
 pub mod into_response;
 pub use into_response::IntoResponse;
 

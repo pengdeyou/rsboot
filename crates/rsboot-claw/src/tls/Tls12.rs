@@ -25,13 +25,10 @@ use super::sha256::{hmac_sha256, sha256};
 use super::x25519;
 use super::x509::{self, Cert};
 
-#[path = "Suite12.rs"]
 pub mod suite12;
 pub use suite12::Suite12;
-#[path = "Key12.rs"]
 pub mod key12;
 pub use key12::Key12;
-#[path = "HandshakeResult.rs"]
 pub mod handshake_result;
 pub use handshake_result::HandshakeResult;
 

@@ -19,10 +19,8 @@ use std::time::{Duration, SystemTime};
 use crate::config::layered;
 use crate::config::Config;
 
-#[path = "ReloadEvent.rs"]
 pub mod reload_event;
 pub use reload_event::ReloadEvent;
-#[path = "ReloadSpec.rs"]
 pub mod reload_spec;
 pub use reload_spec::ReloadSpec;
 

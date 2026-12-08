@@ -130,7 +130,7 @@ Mac 本机交替 5 轮 A/B（加流式前后）落在 57k–73k QPS、同代码�
 
 ### 3.4 可观测性与运维（健康检查 / `/metrics` / 优雅停机 / 热加载 均已内建）
 
-- [ ] 结构化访问日志：`web/middleware/RequestLog.rs` 现在是文本行，补 JSON 行 + `traceparent` 透传（跨服务追踪）
+- [ ] 结构化访问日志：`web/middleware/log.rs` 现在是文本行，补 JSON 行 + `traceparent` 透传（跨服务追踪）
 - [ ] 慢请求日志：阈值可配，记录路由、耗时、状态码、trace id，不落敏感头
 - [ ] `/metrics` 补运行时指标：协程数、栈池命中率、连接数/idle、写侧 `EAGAIN` 次数、路由级 QPS/延迟直方图（现在只有通用计数）
 - [ ] 采样剖面做成运维开关：`--features prof` 编译 + `RSBOOT_PROFILE=1`，线上排障用，默认零开销

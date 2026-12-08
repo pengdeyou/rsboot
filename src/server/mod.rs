@@ -31,29 +31,18 @@ use crate::runtime::context::Context;
 use crate::server::conn::Limits;
 use crate::web::route::Router;
 
-#[path = "Clock.rs"]
 pub mod clock;
-#[path = "CoIo.rs"]
 pub mod coio;
-#[path = "Conn.rs"]
 pub mod conn;
 pub mod mn;
-#[path = "ParseError.rs"]
 pub mod parse;
-#[path = "PollSet.rs"]
 pub mod poll;
-#[path = "Span.rs"]
 pub(crate) mod profile;
-#[path = "Signal.rs"]
 pub mod signal;
-#[path = "WriterSink.rs"]
 pub mod write;
 
-#[path = "Loop.rs"]
 pub(crate) mod accept;
-#[path = "Lifecycle.rs"]
 pub(crate) mod lifecycle;
-#[path = "Worker.rs"]
 pub(crate) mod worker;
 
 pub use conn::Limits as ConnLimits;

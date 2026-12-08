@@ -34,13 +34,9 @@ use crate::web::error::ApiError;
 use crate::web::exception::IntoApiError;
 use crate::web::http::Status;
 
-#[path = "Breaker.rs"]
 pub mod breaker;
-#[path = "Pool.rs"]
 pub mod pool;
-#[path = "RetryPolicy.rs"]
 pub mod retry;
-#[path = "WireError.rs"]
 pub mod wire;
 
 use breaker::Breaker;

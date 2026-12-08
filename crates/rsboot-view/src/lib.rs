@@ -97,11 +97,8 @@
 //! Smarty 默认不转义（PHP 时代的选择），这里故意不跟随：忘记写 `|escape`
 //! 的代价是 XSS，忘记写 `|raw` 的代价只是看到一个 `&lt;div&gt;`。
 
-#[path = "Stmt.rs"]
 mod parse;
-#[path = "Rt.rs"]
 mod render;
-#[path = "Store.rs"]
 mod store;
 
 pub use parse::SyntaxError;

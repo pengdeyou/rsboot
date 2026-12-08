@@ -17,13 +17,10 @@ use std::sync::Mutex;
 use crate::url::Url;
 use crate::Page;
 
-#[path = "Sink.rs"]
 pub mod sink;
 pub use sink::Sink;
-#[path = "JsonlSink.rs"]
 pub mod jsonl_sink;
 pub use jsonl_sink::JsonlSink;
-#[path = "CollectSink.rs"]
 pub mod collect_sink;
 pub use collect_sink::CollectSink;
 

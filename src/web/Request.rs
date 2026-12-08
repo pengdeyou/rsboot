@@ -17,7 +17,6 @@ use std::collections::HashMap;
 
 use crate::web::http::{Headers, Method};
 
-#[path = "Extensions.rs"]
 pub mod extensions;
 pub use extensions::Extensions;
 

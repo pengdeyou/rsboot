@@ -17,7 +17,6 @@
 
 use crate::html::unescape;
 
-#[path = "Entry.rs"]
 pub mod entry;
 pub use entry::Entry;
 

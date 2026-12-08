@@ -385,26 +385,31 @@ let r = Router::new().get("/orders", {
 
 ## 源码文件命名
 
-文件名 = 该文件的主类型名（PascalCase），模块名保持 snake_case，用 `#[path]` 挂载：
+文件名 = 它的**模块名**，一律 snake_case：
 
 ```rust
-#[path = "Request.rs"]
-pub mod request;
+pub mod extract;   // src/web/extract.rs
+pub mod path;      // src/web/extract/path.rs
 ```
 
-这样 `use rsboot::web::request::Request` 这类路径不用动；纯函数模块用领域名 PascalCase。
+Rust 本身就是"文件即模块"（`mod x;` 找 `x.rs` 或 `x/mod.rs`），所以不需要 `#[path]`，
+也不会踩 rustc 的 `non_snake_case` 警告——官方命名约定里模块和文件都是 snake_case，
+PascalCase 只留给类型名。
 
-一类一文件：每个 public 类型单独一个文件，同目录并列，父模块用 `#[path]` 挂载并
-`pub use` 回原路径，模块名保持 snake_case。
+好处不只是"合规"：文件名必须和模块名逐字符相等之后，区分大小写的文件系统
+（Linux、CI 容器）上的编译结果与 macOS 一致，不会出现"本地能编、推上去 E0583"。
 
-集成测试与示例同样按这条规则：`tests/Co.rs`、`examples/Hello.rs`，Cargo 的
-test/example 目标名随之变成 `cargo test --test Co`、`cargo run --example Hello`。
+一类一文件：每个 public 类型单独一个文件，同目录并列；子模块按 rustc 默认规则住进
+同名子目录（`src/web/extract/`、`src/config/watcher/`），父模块 `pub use` 回原路径，
+`web::extract::FromRequest` 与 `web::extract::Path` 仍挂在同一个模块下。
 
-这条约定不是口头约定：`scripts/check_file_names.py` 会检查文件名是否 PascalCase、
-文件里有没有同名顶层类型、一个文件里有没有多个 `pub` 类型（一类一文件）、
-`#[path]` 挂载的模块标识符是否 snake_case，CI 里当失败项跑。模块聚合文件
-（`runtime/app/Lifecycle.rs`、`server/Worker.rs`、`server/mn/Co.rs`、
-`claw/Markdown.rs`）与按平台分写的 `server/PollSet.rs` 在脚本里带理由白名单。
+集成测试与示例同样 snake_case：`tests/co.rs`、`tests/serve_e2e.rs`、`examples/hello.rs`
+，即 `cargo test --test co`、`cargo run --example hello`。
+
+这条约定不是口头约定：`scripts/check_file_names.py` 会检查文件名是否 snake_case、
+文件名与模块名是否一致、`mod x;` 是否找到精确大小写的 `x.rs` 或 `x/`、一个文件里
+有没有多个 `pub` 类型、有没有残留 `#[path]`，CI 里当失败项跑。
+`server/poll.rs`（poll 集合与 Waker/Event/Session 同处一文件）在脚本里带理由白名单。
 
 ## 设计亮点
 

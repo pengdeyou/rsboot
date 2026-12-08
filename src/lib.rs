@@ -24,7 +24,6 @@ static TC_ALLOC: support::tcache::TcAlloc = support::tcache::TcAlloc;
 
 pub mod cache;
 pub mod config;
-#[path = "Error.rs"]
 pub mod error;
 pub mod runtime;
 pub mod server;

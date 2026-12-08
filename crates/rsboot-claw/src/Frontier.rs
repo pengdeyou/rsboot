@@ -17,13 +17,10 @@ use std::time::{Duration, Instant};
 
 use crate::url::Url;
 
-#[path = "Item.rs"]
 pub mod item;
 pub use item::Item;
-#[path = "Push.rs"]
 pub mod push;
 pub use push::Push;
-#[path = "Pop.rs"]
 pub mod pop;
 pub use pop::Pop;
 

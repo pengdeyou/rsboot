@@ -36,10 +36,8 @@ use crate::web::http::{Method, Status};
 use crate::web::request::Request;
 use crate::web::route::Router;
 
-#[path = "Limits.rs"]
 pub mod limits;
 pub use limits::Limits;
-#[path = "ConnOutcome.rs"]
 pub mod conn_outcome;
 pub use conn_outcome::ConnOutcome;
 

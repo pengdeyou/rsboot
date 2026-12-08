@@ -446,29 +446,31 @@ registry mid-request is worse than a restart, so they keep reporting "needs rest
 
 ## Source file naming
 
-源码文件名 = 该文件的**主类型名**（PascalCase），模块标识符仍是 snake_case，
-用 `#[path]` 挂载，所以 `use rsboot::web::request::Request` 这类路径不受影响：
+文件名 = 它的**模块名**，一律 snake_case：
 
 ```rust
-#[path = "Request.rs"]
-pub mod request;
+pub mod extract;   // src/web/extract.rs
+pub mod path;      // src/web/extract/path.rs
 ```
 
-纯函数模块（没有类型）用领域名 PascalCase（`Path.rs`、`Redact.rs`）。
+Rust 本身就是"文件即模块"（`mod x;` 找 `x.rs` 或 `x/mod.rs`），所以不需要 `#[path]`，
+也不会踩 rustc 的 `non_snake_case` 警告——官方 naming 约定里模块和文件都是 snake_case，
+PascalCase 只留给类型名。
 
-**一类一文件**：一个 public 类型一个文件，同目录并列（不建子目录），父模块统一
-`#[path]` 挂载并 `pub use` 回原路径。所以 `web::request::FromRequest` 与
-`web::request::Path` 仍然在同一个模块路径下，模块名保持 snake_case。
+好处不只是"合规"：文件名必须和模块名逐字符相等之后，区分大小写的文件系统
+（Linux、CI 容器）上的编译结果和 macOS 一致，不会出现"本地能编、推上去 E0583"。
 
-集成测试与示例同样按这条规则：`tests/Co.rs`、`tests/CrawlE2e.rs`、
-`examples/Hello.rs`——文件名首字母大写，Cargo 的 test/example 目标名随之变化
-（`cargo test --test Co`、`cargo run --example Hello`）。
+**一类一文件**：一个 public 类型一个文件，同目录并列；子模块按 rustc 默认规则
+住进同名子目录（`src/web/extract/`、`src/config/watcher/`），父模块 `pub use` 回原路径，
+`web::extract::FromRequest` 与 `web::extract::Path` 仍挂在同一个模块下。
 
-这条约定由 `scripts/check_file_names.py` 强制（CI 里跑）：文件名 PascalCase、
-文件内必须有同名类型、一个文件只允许一个 `pub` 类型（一类一文件）、`#[path]`
-挂载的模块名必须 snake_case。模块聚合文件（`runtime/app/Lifecycle.rs`、
-`server/Worker.rs`、`mn/Co.rs`、`claw/Markdown.rs`）与按平台分写的
-`server/PollSet.rs` 在脚本里有带理由的白名单。
+集成测试与示例同样 snake_case：`tests/co.rs`、`tests/serve_e2e.rs`、`examples/hello.rs`，
+即 `cargo test --test co`、`cargo run --example hello`。
+
+这条约定由 `scripts/check_file_names.py` 强制（CI 里跑）：文件名必须 snake_case、
+文件名与模块名一致、`mod x;` 必须找到精确大小写的 `x.rs` 或 `x/`、一个文件只允许
+一个 `pub` 类型（一类一文件）、禁止 `#[path]`。`server/poll.rs`（poll 集合与
+Waker/Event/Session 同处一文件）在脚本里带理由白名单。
 
 ## Design highlights
 1. **No third-party runtime.** HTTP/1.1 parsing, keep-alive connection handling, `writev` batching, the poll loop and the M:N scheduler are all in-tree. The dependency list is serde-level, not tokio-level. Fewer moving parts, no version-lock to an async runtime's internals.

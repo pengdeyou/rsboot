@@ -25,16 +25,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::http::Error;
 use crate::url::Url;
 
-#[path = "Action.rs"]
 pub mod action;
 pub use action::Action;
-#[path = "RetryPolicy.rs"]
 pub mod retry_policy;
 pub use retry_policy::RetryPolicy;
-#[path = "RotateUserAgent.rs"]
 pub mod rotate_user_agent;
 pub use rotate_user_agent::RotateUserAgent;
-#[path = "StaticHeaders.rs"]
 pub mod static_headers;
 pub use static_headers::StaticHeaders;
 
