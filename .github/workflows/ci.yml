@@ -15,6 +15,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # rsboot 的 Cargo.toml 用 `path = "../rsbatis/crates/rsbatis"` 引 rsbatis，
+      # 是同级目录结构；CI 里只 checkout 了本仓，必须先补一个同级 rsbatis，
+      # 否则 `cargo metadata` 直接失败（报 failed to read ../rsbatis/...）。
+      - name: checkout rsbatis (sibling)
+        run: git clone --depth 1 https://github.com/pengdeyou/rsbatis.git ../rsbatis
+
       # 工具链由仓库根的 rust-toolchain.toml 决定（和 rsbatis 同一版本），
       # 不在这里重复写 channel，免得两处漂移。
       - name: Show toolchain
@@ -45,6 +51,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # rsboot 的 Cargo.toml 用 `path = "../rsbatis/crates/rsbatis"` 引 rsbatis，
+      # 是同级目录结构；CI 里只 checkout 了本仓，必须先补一个同级 rsbatis，
+      # 否则 `cargo metadata` 直接失败（报 failed to read ../rsbatis/...）。
+      - name: checkout rsbatis (sibling)
+        run: git clone --depth 1 https://github.com/pengdeyou/rsbatis.git ../rsbatis
 
       - name: Show toolchain
         run: rustup show
