@@ -341,16 +341,10 @@ mod ep {
 
     /// 与 glibc 一致：`events: u32` + `data: u64`，**紧凑 12 字节**
     #[repr(C, packed)]
-    #[derive(Clone, Copy)]
+    #[derive(Clone, Copy, Default)]
     pub struct Event {
         pub events: u32,
         pub data: u64,
-    }
-
-    impl Default for Event {
-        fn default() -> Self {
-            Self { events: 0, data: 0 }
-        }
     }
 
     unsafe extern "C" {
@@ -492,8 +486,8 @@ mod ep {
 // 待注销的 fd：连接对象被丢弃时，由 `Drop` 记在这里，`PollSet::sync` 下一轮取走做
 // `EPOLL_CTL_DEL`。
 // 为什么必须显式注销：`close(2)` 时内核会把这个 fd 从 epoll 集合里删掉，但我们的
-/// 位图还以为它在——随后新连接拿到同一个 fd 号，就**永远收不到 epoll 通知**，
-/// 只能靠 500 ms 兜底超时醒来。短连接压测里表现为 P99 从 1 ms 窜到几十秒。
+// 位图还以为它在——随后新连接拿到同一个 fd 号，就**永远收不到 epoll 通知**，
+// 只能靠 500 ms 兜底超时醒来。短连接压测里表现为 P99 从 1 ms 窜到几十秒。
 #[cfg(all(unix, not(target_os = "macos")))]
 thread_local! {
     static DEFER_DEL: std::cell::RefCell<Vec<c_int>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -698,6 +692,9 @@ impl PollSet {
     /// 内核报的是 fd 号（`data`），这里换回 `items` 下标。就绪数通常只有几个
     /// （本轮 2–3 个），线性查找的代价是一次就绪 × 几百字节比较，可忽略；
     /// 好处是下标与 `items` 永远同步，不怕连接在轮内被 `swap_remove` 打乱。
+    // `Event` 是 packed，字段只能用 `addr_of!` + 下标取；换成迭代器拿不到下标，
+    // 也没法在不产生未对齐读写的前提下取引用，所以这里保留下标循环。
+    #[allow(clippy::needless_range_loop)]
     #[cfg(all(unix, not(target_os = "macos")))]
     fn wait_ep(&mut self, timeout_ms: i32) -> std::io::Result<()> {
         let items_addr = self.items.as_ptr();
