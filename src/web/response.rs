@@ -14,10 +14,14 @@ use crate::web::http::Status;
 
 pub mod chunk_sink;
 pub use chunk_sink::ChunkSink;
+pub mod duplex;
+pub use duplex::Duplex;
 pub mod stream_body;
 pub use stream_body::StreamBody;
 pub mod into_response;
 pub use into_response::IntoResponse;
+pub mod upgrade_body;
+pub use upgrade_body::UpgradeBody;
 
 #[derive(Debug, Clone)]
 pub struct Response {
@@ -36,6 +40,12 @@ pub struct Response {
     ///
     /// 平时是 `None`：判空只是一次位测试，热路径几乎零成本。
     pub stream: Option<StreamBody>,
+    /// 协议升级处理器。为 `Some` 时服务端写完头（**必须是 `101`**）就把这条
+    /// 连接交给闭包，之后不再走 HTTP 循环，连接在闭包返回后关闭。
+    ///
+    /// 平时是 `None`：同样是位测试。WebSocket 走的就是这条通道
+    /// （`rsboot-ws` 负责握手与帧），核心只负责"把头写出去、把字节流递过去"。
+    pub upgrade: Option<UpgradeBody>,
 }
 
 impl Response {
@@ -46,6 +56,7 @@ impl Response {
             body: Vec::new(),
             api_error: None,
             stream: None,
+            upgrade: None,
         }
     }
 
@@ -61,6 +72,7 @@ impl Response {
             body: bytes.to_vec(),
             api_error: None,
             stream: None,
+            upgrade: None,
         };
         r.headers
             .insert_static("content-type", "application/json; charset=utf-8");
@@ -78,6 +90,7 @@ impl Response {
             body,
             api_error: None,
             stream: None,
+            upgrade: None,
         };
         r.headers
             .insert_static("content-type", "application/json; charset=utf-8");
@@ -96,6 +109,7 @@ impl Response {
             body: s.into_bytes(),
             api_error: None,
             stream: None,
+            upgrade: None,
         };
         r.headers
             .insert_static("content-type", "text/plain; charset=utf-8");
@@ -114,6 +128,7 @@ impl Response {
             body: s.into_bytes(),
             api_error: None,
             stream: None,
+            upgrade: None,
         };
         r.headers
             .insert_static("content-type", "text/html; charset=utf-8");
@@ -140,6 +155,39 @@ impl Response {
     /// 有没有流式 body。
     pub fn is_stream(&self) -> bool {
         self.stream.is_some()
+    }
+
+    /// 把连接交给 `f`：写完头就切换到字节流模式。
+    ///
+    /// **状态码必须是 `101`**（或其它 RFC 允许切换协议的 `1xx`），否则写出口
+    /// 会把它当成普通响应 + 一个没人调用的闭包，客户端只会看到"响应体不见了"。
+    /// 这里不 panic 也不改状态码：状态码是调用方的声明，框架只负责别把 `101`
+    /// 写成带 `content-length: 0` 的怪东西。
+    ///
+    /// 闭包拿到 `&mut dyn Duplex`，返回即关闭连接；因此它通常是一条长连接的
+    /// 全部生命周期。读阻塞时协程会让出，与普通 handler 一样不占 worker。
+    ///
+    /// ```ignore
+    /// Response::new(Status::SWITCHING_PROTOCOLS)
+    ///     .with_header("upgrade", "websocket")
+    ///     .with_header("sec-websocket-accept", accept)
+    ///     .on_upgrade(move |io| {
+    ///         let mut buf = [0u8; 1024];
+    ///         let n = io.read(&mut buf)?;
+    ///         io.write_all(&buf[..n])
+    ///     })
+    /// ```
+    pub fn on_upgrade<F>(mut self, f: F) -> Self
+    where
+        F: Fn(&mut dyn Duplex) -> std::io::Result<()> + Send + Sync + 'static,
+    {
+        self.upgrade = Some(UpgradeBody::new(f));
+        self
+    }
+
+    /// 这条响应是不是一次协议升级。
+    pub fn is_upgrade(&self) -> bool {
+        self.upgrade.is_some()
     }
 
     pub fn with_header(mut self, name: &str, value: &str) -> Self {

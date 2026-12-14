@@ -14,7 +14,7 @@ Un framework applicatif natif de l'écosystème Rust — routage déclaratif à 
 
 [English](README.md) · [中文](README.zh-CN.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [Русский](README.ru.md)
 
-**Statut : alpha (`0.1.0-alpha.1`).** La chaîne principale — HTTP, routage, extracteurs, enveloppe de réponse unifiée, gestion d'erreurs unifiée, OpenAPI, cycle de vie des modules, arrêt gracieux, ordonnancement des coroutines, sockets de base de données — est implémentée et couverte par des tests. WebSocket / JSON-RPC restent à faire ; voir [Limites connues](#limites-connues).
+**Statut : alpha (`0.1.0-alpha.1`).** La chaîne principale — HTTP, routage, extracteurs, enveloppe de réponse unifiée, gestion d'erreurs unifiée, OpenAPI, cycle de vie des modules, arrêt gracieux, ordonnancement des coroutines, sockets de base de données — est implémentée et couverte par des tests. WebSocket (RFC 6455) est livré par deux crates d'extension ; JSON-RPC 2.0 reste à faire ; voir [Limites connues](#limites-connues).
 
 `rsboot` est le framework applicatif, [rsbatis](https://github.com/pengdeyou/rsbatis) est l'ORM. Crates séparés, dépôts séparés, versions indépendantes.
 
@@ -147,7 +147,8 @@ fn main() -> rsboot::Result<()> {
 
 Énoncées clairement, car un framework qui cache ses manques vaut moins qu'un framework qui les liste :
 
-- WebSocket et JSON-RPC 2.0 ne sont pas encore implémentés (prévus en S12–S13)
+- JSON-RPC 2.0 n'est pas encore implémenté (prévu en S12–S13)
+- Pas de serveur TLS intégré : `https://` / `wss://` sont terminés par un reverse proxy en amont
 - gRPC est explicitement hors périmètre : il exige HTTP/2, donc tirer `h2` et renoncer à l'absence de dépendance de runtime
 - L'authentification s'arrête aux extracteurs `Bearer` / `ApiKey` — pas de système complet de rôles et permissions
 - Les piles de coroutines font 64 Ko fixes : 10 000 requêtes simultanées coûtent environ 640 Mo de piles

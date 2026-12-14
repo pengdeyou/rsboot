@@ -48,6 +48,8 @@ members = [
     "crates/rsboot-static",
     "crates/rsboot-view",
     "crates/rsboot-sse",
+    "crates/rsboot-ws",
+    "crates/rsboot-wss",
     "crates/rsboot-claw",
 ]
 # 压测用的对照程序各有自己的 Cargo.toml（要引 axum / actix），

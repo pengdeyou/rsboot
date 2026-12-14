@@ -14,7 +14,7 @@
 
 [English](README.md) · [中文](README.zh-CN.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [Русский](README.ru.md)
 
-**状态：alpha（`0.1.0-alpha.1`）。** 核心链路——HTTP、路由、提取器、统一响应体、统一异常、OpenAPI、模块生命周期、优雅下线、协程调度、数据库 socket——已实现并有测试覆盖。WebSocket / JSON-RPC 尚未建设，见文末「已知限制」。
+**状态：alpha（`0.1.0-alpha.1`）。** 核心链路——HTTP、路由、提取器、统一响应体、统一异常、OpenAPI、模块生命周期、优雅下线、协程调度、数据库 socket——已实现并有测试覆盖。WebSocket（RFC 6455）以两个扩展 crate 落地，JSON-RPC 2.0 尚未建设。见文末「已知限制」。
 
 `rsboot` 是应用框架，[rsbatis](https://github.com/pengdeyou/rsbatis) 是 ORM。两者独立 crate、独立仓库、独立版本。
 
@@ -258,6 +258,8 @@ ApiError::upstream("第三方超时")       // 等价于 code = 5001
 | `rsboot-static` | 静态文件：ETag / 304 / 单区间 206 / 穿越防护 / index | 无 |
 | `rsboot-view` | Smarty 风格模板引擎：`{$x}`、`{if}`、带 `@index`/`@first` 的 `{foreach}`、`{for}`、`{capture}`、带参 `{include}` 与 `./`/`../` 相对引用、`{extends}`/`{block}`、`{cycle}`、`{html_select}`、20+ 修饰符、默认自动转义、`$smarty.*` 请求上下文、热重载、`.tplc` AST 缓存 | `serde`、`serde_json` |
 | `rsboot-sse` | Server-Sent Events：`Event` 编解码（多行 `data`、`id`/`event` 防拆帧）+ 可配心跳，基于核心 `ChunkSink` | 无 |
+| `rsboot-ws` | WebSocket：RFC 6455 握手 + 帧编解码（掩码、分片、ping/pong、关闭），基于核心的升级通道 | 无 |
+| `rsboot-wss` | WebSocket 服务端层：房间、广播、慢消费者淘汰、在线统计，基于 `rsboot-ws` | 无 |
 | `rsboot-claw` | 爬虫：per-host frontier + 去重 + 深度、RFC 9309 robots、零依赖 HTML 扫描、带 keep-alive 的 HTTP/1.1 客户端 | 无 |
 
 ```rust,ignore
@@ -314,6 +316,58 @@ let r = Sse::new().heartbeat(std::time::Duration::from_secs(15)).stream(rx);
 
 心跳是 `try_recv` + 50 ms 的让出式轮询，不是阻塞的 `recv_timeout`：
 空转的流必须把 worker 让出来，而不是把它冻到下一个事件到来。
+
+### WebSocket
+
+流式响应仍然只是「一次请求一个 body」。WebSocket 是另一种形状：`101 Switching
+Protocols` 之后，同一根 socket 双向走帧，直到一方关掉，请求/响应那套机制完全退出。
+
+核心对这件事保持协议无关。`Response::on_upgrade(f)` 的意思是「把这个头写完，然后把
+原始字节流交给 `f`」——`f` 只看得见 `Read + Write`，所以 `101` 可以承载 SMTP、数据库
+协议，也可以承载 WebSocket。RFC 6455 的形状由 `rsboot-ws` 补上：
+
+```rust,ignore
+use rsboot_ws::{Message, Ws};
+
+let r = Router::new().get("/ws", |req, _| {
+    Ws::new()
+        .max_message(64 * 1024)
+        .ping_interval(Duration::from_secs(15))
+        .serve(req, |conn| loop {
+            let msg = conn.recv()?;   // 等的时候把 worker 让出来
+            conn.send(&msg)?;
+        })
+})?;
+```
+
+握手校验（方法、`Upgrade` / `Connection` 的 token、`Sec-WebSocket-Key` 必须是 16 字节、
+版本必须是 `13`、子协议协商）都在那边，掩码、分片重组、分片中间夹控制帧、文本帧的
+UTF-8 校验、ping/pong、关闭握手也都在那边。`max_message` 是**先判后分配**，超限不会
+为它分配内存。
+
+`rsboot-wss` 是再往上的多连接层：房间、广播、慢消费者淘汰、在线统计。它存在是因为
+「一条连接一个协程」的模型下有三处很容易写错——四条断开路径都要清理、别的线程想往
+一根 socket 发东西、一个慢客户端把整个房间拖住。`Peer` 在 `Drop` 里注销，四条路径就
+合成一条；广播走每连接一个有界队列，队列满了要么丢这一条，要么把它标记成「跟不上」，
+由它自己的循环关掉（`Conn` 刻意不是 `Sync`：别的线程碰不到一条连接的 I/O）：
+
+```rust,ignore
+use rsboot_wss::{Control, Event, Hub};
+
+let hub = Arc::new(Hub::new().capacity(64));
+let r = Router::new().get("/ws", move |req, _| {
+    let hub = Arc::clone(&hub);
+    hub.serve(req, "lobby", |_, peer, event| {
+        if let Event::Said(Message::Text(text)) = event {
+            peer.say(format!("#{}: {text}", peer.id()));   // 发给同房间除自己以外的人
+        }
+        Control::Continue
+    })
+})?;
+```
+
+没有内置 TLS 服务端，所以 `wss://` 在入口终止（nginx、Caddy）——要带 `proxy_http_version
+1.1` 与 `Upgrade` / `Connection` 两个头，否则代理会把请求降级，握手根本到不了这里。
 
 ### 静态文件
 
@@ -473,7 +527,8 @@ fn main() -> rsboot::Result<()> {
 
 如实列出，因为一个藏起短板的框架比一个写明短板的框架更糟：
 
-- WebSocket、JSON-RPC 2.0 尚未实现（规划中的 S12–S13）
+- JSON-RPC 2.0 尚未实现（规划中的 S12–S13）
+- 没有内置 TLS 服务端：`https://` / `wss://` 由前置反向代理终止
 - gRPC 明确不做：它要 HTTP/2，等于把 `h2` 拉进来，与「零第三方运行时依赖」冲突
 - 认证只到 `Bearer` / `ApiKey` 两个提取器，没有完整的角色与权限体系
 - 协程栈固定 64 KB，1 万并发约需 640 MB 栈内存

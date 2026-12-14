@@ -793,6 +793,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsboot-ws"
+version = "0.1.0"
+dependencies = [
+ "rsboot",
+]
+
+[[package]]
+name = "rsboot-wss"
+version = "0.1.0"
+dependencies = [
+ "rsboot",
+ "rsboot-ws",
+]
+
+[[package]]
 name = "rsqlite-vfs"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

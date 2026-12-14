@@ -116,9 +116,13 @@ impl<W: Write> crate::web::response::ChunkSink for WriterSink<'_, W> {
     }
 }
 
-/// `204/304` 一律不允许带 body（RFC 7230）。
+/// `101/204/304` 一律不允许带 body（RFC 7230 / RFC 7231）。
+///
+/// `101` 也在这里：它不是"响应里面有内容"，而是"后面这条连接不再说 HTTP"。
+/// 给它补一个 `content-length: 0` 会让严格的客户端（以及部分代理）当场判定
+/// 协议错误——这也是为什么升级走的是单独的短路径。
 fn body_forbidden(resp: &Response) -> bool {
-    resp.status.0 == 204 || resp.status.0 == 304
+    resp.status.0 == 101 || resp.status.0 == 204 || resp.status.0 == 304
 }
 
 /// 把状态行 + 全部头写进 `buf`（到结尾的 CRLF 为止）。
@@ -174,7 +178,11 @@ fn fill_head(buf: &mut Vec<u8>, resp: &Response, close: bool, trace: Option<&[u8
             buf.extend_from_slice(b"\r\n");
         }
     }
-    if close {
+    if resp.upgrade.is_some() {
+        // 升级响应必须自报 `connection: upgrade`：写成 `close` 浏览器会认，
+        // 但它同时也告诉中间代理"这条连接要断了"，代理据此断开就白升级了。
+        buf.extend_from_slice(b"connection: upgrade\r\n");
+    } else if close {
         buf.extend_from_slice(b"connection: close\r\n");
     } else {
         buf.extend_from_slice(b"connection: keep-alive\r\n");

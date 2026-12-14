@@ -34,6 +34,7 @@ use crate::web::error::ApiError;
 use crate::web::http::headers::HeaderSpare;
 use crate::web::http::{Method, Status};
 use crate::web::request::Request;
+use crate::web::response::Response;
 use crate::web::route::Router;
 
 pub mod limits;
@@ -449,6 +450,15 @@ impl Conn {
 
         drop(_t);
         let _t = profile::start(profile::WRITE);
+        // 协议升级（WebSocket 的 101）：头写完这条连接就不再说 HTTP 了。
+        // 必须在写响应之前分叉——普通写出口会补 `content-length` 与
+        // `connection: close`，那两行足以把升级毁掉。
+        if resp.is_upgrade() {
+            let out = self.serve_upgrade(&resp, trace);
+            drop(_t);
+            profile::finish_request();
+            return out;
+        }
         let head_only = matches!(method, Method::Head);
         // 只有 HTTP/1.1 有 chunked。HTTP/1.0 客户端拿到流时不能给
         // `transfer-encoding`，只能"写完就断开"，让它靠 EOF 判断 body 结束。
@@ -548,6 +558,45 @@ impl Conn {
         Ok(out)
     }
 
+    /// 把连接交给升级处理器：写完 `101` 头，接着把字节流递过去。
+    ///
+    /// 这里返回之后连接就被关掉了——升级不是 keep-alive，`101` 之后的
+    /// 字节归属完全由处理器决定，服务端再插一手就一定错。
+    fn serve_upgrade(
+        &mut self,
+        resp: &Response,
+        trace: Option<&[u8]>,
+    ) -> std::io::Result<ConnOutcome> {
+        // 前面可能攒着 pipelined 的响应，先落地再切协议
+        self.flush_out()?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::io::AsRawFd;
+            let fd = self.reader.get_ref().get_ref().as_raw_fd();
+            write::write_response_fd(fd, resp, false, false, &mut self.out_buf, trace, false)?;
+            self.out_buf.clear();
+        }
+        #[cfg(not(unix))]
+        write::write_response(self.reader.get_mut(), resp, false, false, trace, false)?;
+
+        // 握手请求后面可能已经跟着字节（脚本客户端会一次把握手和第一帧发出来）。
+        // 它们已经被读进连接缓冲，直接丢就是"第一帧永远收不到"。
+        let pending = self.reader.buffer().to_vec();
+        self.reader.consume(pending.len());
+        let mut io = UpgradeDuplex {
+            reader: &mut self.reader,
+            pending,
+            sent: 0,
+        };
+        if let Some(up) = &resp.upgrade {
+            // 头已经发出去了，处理器这时失败只剩"断开"这一个信号；
+            // 往上抛会被 worker 当成服务端异常，而多数情况是客户端自己走了。
+            let _ = up.call(&mut io);
+        }
+        self.served += 1;
+        Ok(ConnOutcome::Closed)
+    }
+
     /// 把攒下的响应一次写出去。
     fn flush_out(&mut self) -> std::io::Result<()> {
         if self.out_buf.is_empty() {
@@ -561,6 +610,46 @@ impl Conn {
         #[cfg(not(unix))]
         self.reader.get_mut().write_all(&self.out_buf)?;
         self.out_buf.clear();
+        Ok(())
+    }
+}
+
+/// 协议升级之后的双向字节流。
+///
+/// 读复用连接自己的 `BufReader<CoIo>`：它已经拥有 fd，也已经在 `EAGAIN` 时
+/// 挂到调度器上了——另建一套等于把让出逻辑再写一遍还漏一手。写走同一份
+/// `CoIo`（`Write` 实现同样带让出），所以升级后的长连接与普通请求共享
+/// 完全一样的行为，不需要第二套 I/O 栈。
+struct UpgradeDuplex<'a> {
+    reader: &'a mut BufReader<coio::CoIo>,
+    /// 握手请求之后已经读进缓冲的字节，按原序先吐出去。
+    pending: Vec<u8>,
+    sent: usize,
+}
+
+impl Read for UpgradeDuplex<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.sent < self.pending.len() {
+            let n = (self.pending.len() - self.sent).min(buf.len());
+            buf[..n].copy_from_slice(&self.pending[self.sent..self.sent + n]);
+            self.sent += n;
+            if self.sent == self.pending.len() {
+                self.pending.clear();
+                self.sent = 0;
+            }
+            return Ok(n);
+        }
+        self.reader.read(buf)
+    }
+}
+
+impl Write for UpgradeDuplex<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.reader.get_mut().write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        // `CoIo` 没有用户态发送缓冲，每次 `write` 都直接进内核
         Ok(())
     }
 }

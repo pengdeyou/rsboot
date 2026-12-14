@@ -12,9 +12,10 @@
 |---|---|
 | 核心 | HTTP/1.1，thread-per-core + 协程调度（`server::mn`），零第三方依赖，`src/` 约 16k 行 |
 | 核心已内建 | 路由（前缀树）、`Path<T>`/`Query<T>`/`Bearer`/`ApiKey` 提取器、统一 `Res`/`ApiError`/`exception`、CORS/限流/安全头/访问日志中间件、`service` 池+重试+熔断、MySQL 协程化驱动、`config` YAML+分层+**热加载 watcher**、`runtime` module/lifecycle+优雅停机、`web/openapi`(`RouteDoc` + `/openapi.json` + `/docs`)、`web/stats` 钩子 |
-| 扩展 crate | `rsboot-ops`、`rsboot-cookie`、`rsboot-form`、`rsboot-static`、`rsboot-view`、`rsboot-sse`、`rsboot-claw` |
+| 扩展 crate | `rsboot-ops`、`rsboot-cookie`、`rsboot-form`、`rsboot-static`、`rsboot-view`、`rsboot-sse`、`rsboot-ws`、`rsboot-wss`、`rsboot-claw` |
 | 性能 | 4 worker / 客户端 4 线程 p16：rsboot 999.4k，actix-web 4 1033.2k，**落后 3.27%**，胜场 1:19 |
 | 流式 | `Response::stream` + `ChunkSink` + chunked 写回；HTTP/1.0 降级为"写完即断" |
+| 协议升级 | `Response::on_upgrade` + `Duplex`（`Read + Write`）：核心只交字节流，`101` 之后是什么协议由扩展 crate 决定 |
 | 模板 | `{extends}` / `{block}` / `{assign}` / `{if}` / `{foreach}`，编译期展开继承 |
 | 测试 | `cargo test --workspace` 535 passed |
 
@@ -105,9 +106,16 @@ Mac 本机交替 5 轮 A/B（加流式前后）落在 57k–73k QPS、同代码�
 ### 3.1 协议与传输（核心的真空白在这里）
 
 - [ ] `rsboot-compress`：**当前完全没有响应压缩**（`src` 里没有 `content-encoding`），大 JSON 走网络全是白扔的字节。按 `Accept-Encoding` 与 `content-type` 白名单、按体积阈值（< 1 KiB 不压）；流式响应支持边压边发
-- [ ] `rsboot-ws`：RFC 6455 握手 + 帧编解码（掩码、分片、ping/pong、close），复用 `ChunkSink` 通道。README 的 Known limitations 把它列为 S12
+- [x] `rsboot-ws`：RFC 6455 握手 + 帧编解码（掩码、分片、ping/pong、close）。
+  **没有复用 `ChunkSink`**：流式响应是「一次请求一个 body」，而升级之后请求/响应那套机制就退场了，
+  只剩「能读能写」。核心给的是 `Response::on_upgrade(f)` + `Duplex` 这个协议无关的通道，
+  `rsboot-ws` 在上面实现 RFC 6455（含 `max_message` 先判后分配）。
+- [x] `rsboot-wss`：多连接层——房间、广播、慢消费者淘汰、在线统计。`Peer` 在 `Drop` 里注销，
+  四条断开路径（对端断、心跳超时、处理器返回、优雅下线）合成一条清理路径；广播走每连接有界队列，
+  满了丢一条或标记淘汰，由该连接自己的循环关掉。
 - [ ] `rsboot-multipart`：流式解析 `multipart/form-data`，小文件进内存、超阈值落临时文件，支持进度回调（现在 `rsboot-form` 只吃 urlencoded）
-- [ ] `rsboot-tls`：`rustls` 封装，feature-gated；`App` 增加 `serve_tls_with`。**核心零依赖不变**，TLS 只是可选 crate
+- [ ] `rsboot-tls`：`rustls` 封装，feature-gated；`App` 增加 `serve_tls_with`。**核心零依赖不变**，TLS 只是可选 crate。
+  在此之前 `wss://` 由前置 nginx / Caddy 终止（需要 `proxy_http_version 1.1` + `Upgrade`/`Connection` 两个头）
 - `rsboot-h2`：**不做**。README 已声明 gRPC out of scope，理由是 HTTP/2 要拉 `h2` 进来、等于放弃零运行时依赖；h2c 同理，收益（连接复用）在 keep-alive 已经够用的场景里换不回这笔账
 
 ### 3.2 校验与人体工学（提取器与体积上限都已有）
@@ -163,7 +171,9 @@ Mac 本机交替 5 轮 A/B（加流式前后）落在 57k–73k QPS、同代码�
 ### 3.7 测试与开发体验
 
 - [ ] `rsboot-test`：`TestClient`（不起真实端口，直接喂字节进 `serve_once`）+ 断言宏 + 临时服务 helper
-- [ ] `examples/` 补齐：CRUD、SSE 推送、上传、模板站、WebSocket 聊天
+- [ ] `examples/` 补齐：CRUD、SSE 推送、上传、模板站
+- [x] `examples/`：WebSocket 聊天（`rsboot-ws/examples/chat.rs`，单房间手写广播）
+  与多房间服务端层（`rsboot-wss/examples/lobby.rs`，房间列表 / 在线人数 / 换房重连）
 - [ ] `cargo rsboot new` 脚手架（独立 bin crate，模板内置）
 
 ### 3.8 `rsboot-claw` 爬虫（v0.1 已落地）
@@ -200,8 +210,9 @@ v0.1 的定位是"能独立跑起来、礼貌、可测"，架构 fork Scrapy 的
 ## 4. P1/P2 —— 工程与发布
 
 - [ ] **README 补齐**（英文主版 + `zh-CN` / `ar` / `de` / `fr` / `ru` 五语言同步）：
-  - `Extension crates` 表补 `rsboot-sse` 行
+  - `Extension crates` 表补 `rsboot-sse` / `rsboot-ws` / `rsboot-wss` 行
   - 新增「Streaming / chunked / SSE」章节（含 `Response::stream` 用法与 HTTP/1.0 降级说明）
+  - [x] 新增「WebSocket」小节（升级通道、`rsboot-ws` / `rsboot-wss` 分工、无内置 TLS 说明），英/中两版已补
   - `rsboot-view` 语法表补 `{extends}` / `{block}` / `{assign}`
   - 文末链接本 `ROADMAP.md`
 - [x] ~~已知 flaky~~ 已修（v0.9 顺手）：根因就是 `TempDir` 撞名——`pid + 当前纳秒` 在 macOS 上时钟粒度粗，两条测试线程会算出同一个目录，其中一个 `Drop` 时把另一个的目录删了，于是偶发 404。改成 `pid + 进程内 AtomicU64 计数器`，连跑三次全量 452/452/452 无一失败
@@ -246,7 +257,7 @@ v0.1 的定位是"能独立跑起来、礼貌、可测"，架构 fork Scrapy 的
 | 里程碑 | 内容 | 出口条件 |
 |---|---|---|
 | **M1**（近期） | 1.1 剖面 → 1.2 日期头 → 1.3 静态头 → `rsboot-validate` | 剖面表进 `perf-log.md`；至少一项 P0 改动两批同向 ≥ +0.5%；`Validate` 能聚合多字段错误 |
-| **M2** | `rsboot-compress`（真空白，优先）+ `rsboot-ws` + static 的 sendfile/预压缩 + 2.8 的 10k 并发基线 | 压缩有 e2e 与体积对比；WS 跑通 ping/pong 与广播；10k 连接 RSS 与 P999 有数 |
+| **M2** | `rsboot-compress`（真空白，优先）+ ~~`rsboot-ws`~~（已完成）+ static 的 sendfile/预压缩 + 2.8 的 10k 并发基线 | 压缩有 e2e 与体积对比；~~WS 跑通 ping/pong 与广播~~（`rsboot-ws` 5 例 e2e + `rsboot-wss` 3 例 e2e 已覆盖）；10k 连接 RSS 与 P999 有数 |
 | **M3** | `rsboot-tls` + `rsboot-redis`/`rsboot-cache` + `rsboot-job`/`rsboot-queue` + OpenAPI 严格度 | TLS 起来后 HTTPS 与 h1 并存；redis pipeline 可用；定时任务有 cron 用例 |
 
 排期不写死日期：每个方向按"测量 → 改动 → 两批反序验证 → 记账"走，没通过 `ab5.sh` 的一律回退并写进已否决表。

@@ -1,0 +1,10 @@
+[package]
+name = "rsboot-ws"
+version = "0.1.0"
+edition = "2021"
+description = "WebSocket (RFC 6455) for rsboot: handshake, frame codec, ping/pong"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+rsboot = { path = "../.." }

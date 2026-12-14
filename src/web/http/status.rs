@@ -9,6 +9,11 @@ pub struct Status(pub u16);
 impl Status {
     pub const OK: Status = Status(200);
     pub const CREATED: Status = Status(201);
+    /// 协议切换（`101`）。只有 `Response::on_upgrade` 会产出它：
+    /// 这一行之后连接上跑的已经不是 HTTP 了。
+    pub const SWITCHING_PROTOCOLS: Status = Status(101);
+    /// 升级被拒：协议或版本不对（RFC 7231 §6.5.15）。
+    pub const UPGRADE_REQUIRED: Status = Status(426);
     pub const NO_CONTENT: Status = Status(204);
     pub const MOVED_PERMANENTLY: Status = Status(301);
     pub const FOUND: Status = Status(302);
@@ -62,6 +67,7 @@ impl Status {
             411 => "Length Required",
             413 => "Payload Too Large",
             422 => "Unprocessable Entity",
+            426 => "Upgrade Required",
             429 => "Too Many Requests",
             500 => "Internal Server Error",
             501 => "Not Implemented",

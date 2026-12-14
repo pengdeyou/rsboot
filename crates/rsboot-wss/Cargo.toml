@@ -1,0 +1,12 @@
+[package]
+name = "rsboot-wss"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "WebSocket server layer for rsboot: rooms, broadcast, slow-consumer eviction"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+rsboot = { path = "../.." }
+rsboot-ws = { path = "../rsboot-ws" }

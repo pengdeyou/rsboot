@@ -63,6 +63,8 @@ impl CacheEntry {
             body: self.body,
             api_error: None,
             stream: None,
+            // 能进缓存的响应本来就带不了连接：`101` 不是 2xx，`of` 会直接拒掉
+            upgrade: None,
         }
     }
 }

@@ -14,7 +14,7 @@ A Rust-ecosystem-native application framework — FastAPI-style declarative rout
 
 [English](README.md) · [中文](README.zh-CN.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [Русский](README.ru.md)
 
-**Status: alpha (`0.1.0-alpha.1`).** The core chain — HTTP, routing, extraction, response envelope, error handling, OpenAPI, module lifecycle, graceful shutdown, coroutine scheduling, database sockets — is implemented and covered by tests. SSE / WebSocket / JSON-RPC are not built yet; see [Known limitations](#known-limitations).
+**Status: alpha (`0.1.0-alpha.1`).** The core chain — HTTP, routing, extraction, response envelope, error handling, OpenAPI, module lifecycle, graceful shutdown, coroutine scheduling, database sockets — is implemented and covered by tests. WebSocket (RFC 6455) ships as two extension crates; JSON-RPC 2.0 is not built yet. See [Known limitations](#known-limitations).
 
 `rsboot` is the application framework. [rsbatis](https://github.com/pengdeyou/rsbatis) is the ORM. Separate crates, separate repositories, independent versions.
 
@@ -260,6 +260,8 @@ so you never pay for what you do not use:
 | `rsboot-static` | static files: ETag / 304 / single-range 206 / traversal guard / index | none |
 | `rsboot-view` | Smarty-style templates: `{$x}`, `{if}`, `{foreach}` with `@index`/`@first`, `{for}`, `{capture}`, `{include}` with params + relative `./` `../`, `{extends}`/`{block}`, `{cycle}`, `{html_select}`, 20+ modifiers, auto-escape on, `$smarty.*` request context, hot reload, `.tplc` AST cache | `serde`, `serde_json` |
 | `rsboot-sse` | Server-Sent Events: `Event` framing (multi-line `data`, `id`/`event` sanitising) + configurable heartbeat, built on the core `ChunkSink` | none |
+| `rsboot-ws` | WebSocket: RFC 6455 handshake + frame codec (masking, fragmentation, ping/pong, close), built on the core upgrade channel | none |
+| `rsboot-wss` | WebSocket server layer: rooms, broadcast, slow-consumer eviction, online counters, built on `rsboot-ws` | none |
 | `rsboot-claw` | crawler: per-host frontier + dedup + depth, RFC 9309 robots, zero-dep HTML scanner, HTTP/1.1 client with keep-alive | none |
 
 ```rust,ignore
@@ -317,6 +319,62 @@ let r = Sse::new().heartbeat(std::time::Duration::from_secs(15)).stream(rx);
 The heartbeat is a `try_recv` + 50 ms coroutine-aware poll, not a blocking
 `recv_timeout`: an idle stream must yield the worker, not freeze it until the next
 event arrives.
+
+### WebSocket
+
+A streamed response is still one request and one body. WebSocket is the other shape:
+after `101 Switching Protocols` the same socket carries frames in both directions until
+one side closes it, and the request/response machinery is out of the picture.
+
+The core keeps that protocol-agnostic. `Response::on_upgrade(f)` means "write this head,
+then hand the raw byte stream to `f`" — `f` sees only `Read + Write`, so `101` can carry
+SMTP, a database protocol or WebSocket. `rsboot-ws` supplies the RFC 6455 shape on top:
+
+```rust,ignore
+use rsboot_ws::{Message, Ws};
+
+let r = Router::new().get("/ws", |req, _| {
+    Ws::new()
+        .max_message(64 * 1024)
+        .ping_interval(Duration::from_secs(15))
+        .serve(req, |conn| loop {
+            let msg = conn.recv()?;   // yields the worker while waiting
+            conn.send(&msg)?;
+        })
+})?;
+```
+
+Handshake validation (method, `Upgrade` / `Connection` tokens, 16-byte `Sec-WebSocket-Key`,
+version `13`, subprotocol negotiation) lives there, as do masking, fragmentation
+reassembly, control frames mid-fragment, UTF-8 validation of text, ping/pong and the
+close handshake. `max_message` is checked **before** allocating the payload.
+
+`rsboot-wss` is the multi-connection layer: rooms, broadcast, slow-consumer eviction and
+online counters. It exists because three things are easy to get wrong when every
+connection is its own coroutine — cleanup on all four disconnect paths, sending to a
+socket from another thread, and one slow client dragging a room down. `Peer` unregisters
+in `Drop`, so all four paths collapse into one; broadcasts go through a bounded per-peer
+queue, and a full queue either drops the message or marks the peer to be closed by its
+own loop (`Conn` is deliberately not `Sync` — no other thread may touch its I/O):
+
+```rust,ignore
+use rsboot_wss::{Control, Event, Hub};
+
+let hub = Arc::new(Hub::new().capacity(64));
+let r = Router::new().get("/ws", move |req, _| {
+    let hub = Arc::clone(&hub);
+    hub.serve(req, "lobby", |_, peer, event| {
+        if let Event::Said(Message::Text(text)) = event {
+            peer.say(format!("#{}: {text}", peer.id()));   // everyone but the sender
+        }
+        Control::Continue
+    })
+})?;
+```
+
+There is no built-in TLS server, so `wss://` is terminated in front (nginx, Caddy) —
+`proxy_http_version 1.1` plus the `Upgrade` / `Connection` headers, otherwise the proxy
+downgrades the request and the handshake never arrives.
 
 ### Static files
 
@@ -533,7 +591,8 @@ fn main() -> rsboot::Result<()> {
 
 Stated plainly, because a framework that hides its gaps is worse than one that lists them:
 
-- WebSocket and JSON-RPC 2.0 are not implemented yet (planned as S12–S13)
+- JSON-RPC 2.0 is not implemented yet (planned as S12–S13)
+- No built-in TLS server: `https://` / `wss://` are terminated by a reverse proxy in front
 - gRPC is explicitly out of scope: it needs HTTP/2, which means pulling in `h2` and giving up the zero-runtime-dependency claim
 - Authentication stops at `Bearer` / `ApiKey` extractors — there is no full role/permission system
 - Coroutine stacks are a fixed 64 KB, so 10 k concurrent requests cost roughly 640 MB of stack memory
