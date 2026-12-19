@@ -43,11 +43,13 @@ pub trait Middleware: Send + Sync {
 pub mod cors;
 pub mod limit;
 pub mod log;
+pub mod request_id;
 pub mod security;
 
 pub use cors::Cors;
 pub use limit::RateLimit;
 pub use log::RequestLog;
+pub use request_id::{request_id, RequestId};
 pub use security::SecurityHeaders;
 
 /// 按配置装一批默认中间件。`App` 在 `serve_with` 里调用它，
@@ -71,6 +73,8 @@ pub fn install_defaults(
         router = router.middleware(limit);
     }
     router = router.middleware(security::SecurityHeaders::from_config(config)?);
+    // 请求 ID：放在最外层 ✓ 这样日志里也能看到它 ✓
+    router = router.middleware(request_id::RequestId::new());
     if config
         .get_bool("http.log.requests")
         .map_err(|e| Error::Config(e.to_string()))?
