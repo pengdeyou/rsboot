@@ -76,6 +76,9 @@ impl App {
         // worker 退出钩子：模块的 stop_worker。逆序释放，与启动相反。
         let exit = self.worker_exit_hook();
 
+        // 内置探针（行为规范 W16 ✓）：/health 存活 + /ready 就绪（排水期 503 ✓）
+        let router = crate::web::probes::attach(router);
+
         // 中间件按配置装（cors / rate / security / log），使用者自己加的排在外层
         let cfg = self.ctx.config();
         let router = match crate::web::middleware::install_defaults(router, &cfg) {

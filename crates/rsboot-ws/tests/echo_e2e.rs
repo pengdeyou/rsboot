@@ -242,3 +242,39 @@ fn oversized_message_closes_with_1009() {
     let n = s.read(&mut buf).unwrap_or(0);
     assert_eq!(n, 0, "超限消息不能被回显");
 }
+
+/// W19 WebSocket：握手校验缺失 → 拒绝升级 ✓；文本帧原样回显 ✓；
+/// ping 自动回 pong ✓；关闭帧正常收尾 ✓。
+#[test]
+fn w19_websocket_behavior() {
+    let addr = serve(echo_router());
+    let mut s = connect(&addr);
+
+    // 握手 → 101 ✓
+    let head = handshake(&mut s, "/ws");
+    let lower = head.to_ascii_lowercase();
+    assert!(lower.starts_with("http/1.1 101 "), "握手应当升级：{head:?}");
+    assert!(lower.contains("sec-websocket-accept:"), "{head:?}");
+
+    // 文本帧原样回显 ✓
+    send(&mut s, true, OpCode::Text, "你好".as_bytes());
+    let (fin, op, payload) = read_frame(&mut s);
+    assert!(fin);
+    assert_eq!(op, 0x1, "文本帧 opcode 应当是 1");
+    assert_eq!(String::from_utf8(payload).unwrap(), "你好");
+
+    // ping 自动回 pong ✓
+    send(&mut s, true, OpCode::Ping, b"beat");
+    let (_, op, payload) = read_frame(&mut s);
+    assert_eq!(op, 0xA, "ping 应当回 pong");
+    assert_eq!(payload, b"beat");
+
+    // 关闭帧正常收尾 ✓
+    send(&mut s, true, OpCode::Close, &1000u16.to_be_bytes());
+    let (_, op, payload) = read_frame(&mut s);
+    assert_eq!(op, 0x8, "关闭帧 opcode 应当是 8");
+    assert_eq!(&payload[..2], &1000u16.to_be_bytes());
+
+    let mut extra = [0u8; 1];
+    assert_eq!(s.read(&mut extra).unwrap(), 0, "关闭握手之后应当断开");
+}

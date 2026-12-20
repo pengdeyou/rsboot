@@ -146,6 +146,17 @@ fn drain_keeps_serving_then_closes_with_503() {
         "跛鸭期状态应为 draining：{during}"
     );
 
+    // W16 ✓：排水期 `/ready` 返回 **503** ✓（让负载均衡先摘流量 ✓ 再停机 ✓）
+    let ready = request_keepalive(
+        &mut conn,
+        "GET /ready HTTP/1.1\r\nHost: x\r\nConnection: keep-alive\r\n\r\n",
+    );
+    assert!(
+        ready.starts_with("HTTP/1.1 503"),
+        "排水期 /ready 应当 503：{ready}"
+    );
+    assert!(ready.contains("draining"), "排水期 /ready 状态：{ready}");
+
     // 等过 drain 预算（1s）+ 余量。关闭期只对**已建立的连接**给 503，
     // 新连接连不上是正常的（accept 已停），所以这里必须复用第一条连接。
     std::thread::sleep(Duration::from_millis(1500));
@@ -170,3 +181,4 @@ fn drain_keeps_serving_then_closes_with_503() {
     let r = handle.join().unwrap();
     assert!(r.is_ok(), "关闭应正常返回：{:?}", r.err());
 }
+

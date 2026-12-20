@@ -13,6 +13,7 @@ pub mod json;
 pub mod middleware;
 pub mod openapi;
 pub mod path;
+pub mod probes;
 pub mod request;
 pub mod res;
 pub mod response;
