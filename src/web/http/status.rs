@@ -18,6 +18,7 @@ impl Status {
     pub const MOVED_PERMANENTLY: Status = Status(301);
     pub const FOUND: Status = Status(302);
     pub const NOT_MODIFIED: Status = Status(304);
+    pub const PARTIAL_CONTENT: Status = Status(206);
     pub const BAD_REQUEST: Status = Status(400);
     pub const UNAUTHORIZED: Status = Status(401);
     pub const FORBIDDEN: Status = Status(403);

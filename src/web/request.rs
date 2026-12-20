@@ -36,6 +36,12 @@ pub struct Request<'a> {
     pub extensions: Extensions,
     /// 对端地址（形如 `1.2.3.4:5678`），日志与限流用
     pub peer: Option<String>,
+    /// 是否已取消（行为规范 W23 ✓ —— 客户端断开 ✓）。
+    ///
+    /// 服务器层检测到断开时调 {@link Request::cancel} ✓，
+    /// **下游组件开工前先问一句** ✓（{@link Request::is_cancelled} ✓）——
+    /// 白跑一遍数据库查询就是纯浪费 ✗。
+    pub cancelled: bool,
 }
 
 impl<'a> Request<'a> {
@@ -51,6 +57,7 @@ impl<'a> Request<'a> {
             params: Vec::new(),
             extensions: Extensions::new(),
             peer: None,
+            cancelled: false,
         }
     }
 
@@ -67,6 +74,16 @@ impl<'a> Request<'a> {
     pub fn with_header(mut self, name: &str, value: &str) -> Self {
         self.headers.insert(name, value);
         self
+    }
+
+    /// 标记取消（行为规范 W23 ✓）。
+    pub fn cancel(&mut self) {
+        self.cancelled = true;
+    }
+
+    /// 是否已取消（行为规范 W23 ✓）。
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled
     }
 
     pub fn header(&self, name: &str) -> Option<&str> {

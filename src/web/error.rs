@@ -165,7 +165,13 @@ impl ApiError {
                 })
             }
             _ => {
-                let mut o = serde_json::json!({ "detail": self.detail });
+                // W24 ✓：401 **不泄漏原因** ✓（客户端只看到笼统的话 ✓ 细节只进日志 ✓）
+                let mut o = if self.status.0 == 401 {
+                    eprintln!("未授权：{}", self.detail);
+                    serde_json::json!({ "detail": "未授权" })
+                } else {
+                    serde_json::json!({ "detail": self.detail })
+                };
                 if let Some(id) = self.request_id {
                     o["request_id"] = serde_json::json!(id);
                 }

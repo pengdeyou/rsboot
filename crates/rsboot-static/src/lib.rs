@@ -92,11 +92,11 @@ impl Static {
         if req.method != Method::Get && req.method != Method::Head {
             return None;
         }
-        // 不安全路径明确回 404，而不是"不归我管"——后者会让 fallback 落到
-        // 上一层语义里去，等于把拒绝权交出去。
+        // 不安全路径明确**拒绝**（403 ✓ —— 家族口径 ✓），而不是"不归我管"——
+        // 后者会让 fallback 落到上一层语义里去，等于把拒绝权交出去。
         let segs = match sanitize(req.path) {
             Some(s) => s,
-            None => return Some(not_found()),
+            None => return Some(forbidden()),
         };
         let root = match self.canon.get_or_init(|| self.root.canonicalize().ok()) {
             Some(r) => r,
@@ -111,12 +111,13 @@ impl Static {
             full.push(&self.index);
         }
         // 软链接、`..`、符号大小写都可能让路径跑到根目录外，只有规范化后的
-        // 路径才可信。
+        // 路径才可信。规范化失败 = 文件不存在 ✓（404 ✓）；
+        // 规范化成功但跑到根目录外 = **路径穿越** ✓（403 ✓）。
         let Ok(target) = full.canonicalize() else {
             return Some(not_found());
         };
         if !target.starts_with(root.as_path()) {
-            return Some(not_found());
+            return Some(forbidden());
         }
         let Ok(meta) = std::fs::metadata(&target) else {
             return Some(not_found());
@@ -196,6 +197,14 @@ impl Static {
             },
         }
     }
+}
+
+/// 路径穿越 → **403** ✓（与家族其它实现同口径 ✓）。
+fn forbidden() -> Response {
+    let mut resp = Response::new(Status(403));
+    resp.headers.insert("content-type", "application/json");
+    resp.body = b"{\"code\":4030,\"message\":\"forbidden\"}".to_vec();
+    resp
 }
 
 fn not_found() -> Response {
@@ -387,7 +396,7 @@ mod tests {
     }
 
     #[test]
-    fn traversal_and_encoded_dots_are_404() {
+    fn traversal_and_encoded_dots_are_rejected() {
         let d = TempDir::new();
         d.write("ok.txt", b"ok");
         let st = Static::dir(&d.0);
@@ -397,8 +406,9 @@ mod tests {
             "/a%2f..%2fb",
             "/..%2f..%2fetc",
         ] {
+            // 路径穿越 → **403** ✓（与家族其它实现同口径 ✓ —— 不是 404 ✓）
             let r = st.serve(&get(p)).unwrap();
-            assert_eq!(r.status, Status(404), "{p}");
+            assert_eq!(r.status, Status(403), "{p}");
         }
     }
 
