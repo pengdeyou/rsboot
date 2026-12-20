@@ -261,3 +261,10 @@ v0.1 的定位是"能独立跑起来、礼貌、可测"，架构 fork Scrapy 的
 | **M3** | `rsboot-tls` + `rsboot-redis`/`rsboot-cache` + `rsboot-job`/`rsboot-queue` + OpenAPI 严格度 | TLS 起来后 HTTPS 与 h1 并存；redis pipeline 可用；定时任务有 cron 用例 |
 
 排期不写死日期：每个方向按"测量 → 改动 → 两批反序验证 → 记账"走，没通过 `ab5.sh` 的一律回退并写进已否决表。
+
+## 已完成（2026-12-20）
+
+- **Web 层行为规范 W01~W24 逐条自查**（`tests/web_behavior.rs` ✓ 12 项 ✓）：
+  路由（静态优先 ✓ 路径参数 ✓ 405 ✓ 404 ✓）· 响应与错误（统一外壳 ✓ 4 位码映射 ✓
+  内部错误不泄漏 ✓）· 中间件与生命周期（顺序 ✓ 覆盖 404 ✓ 模块逆序停止 ✓）·
+  限流 ✓ 跨域 ✓ —— 规范原文见 gboot 仓库的 `docs/WEB-BEHAVIOR.md` ✓
