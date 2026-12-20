@@ -72,13 +72,15 @@ fn before_is_registration_order_after_is_reverse() {
     let resp = router.handle(&mut req, &ctx());
 
     assert_eq!(resp.body, b"ok");
+    // FastAPI 约定 ✓：**后注册的在外层** ✓
+    // 请求路径 inner→outer→route ✓ 响应路径 route→outer→inner ✓
     assert_eq!(
         log.lock().unwrap().as_slice(),
         [
-            "before:outer:/x",
             "before:inner:/x",
-            "after:inner:200",
+            "before:outer:/x",
             "after:outer:200",
+            "after:inner:200",
         ]
     );
 }
@@ -89,9 +91,10 @@ fn short_circuit_skips_inner_and_handler() {
     let handler_ran = Arc::new(Mutex::new(false));
 
     let flag = Arc::clone(&handler_ran);
+    // 门禁**后注册** ✓ → 它在最外层 ✓（FastAPI ✓）→ 最先执行 ✓ → 能拦住里面 ✓
     let router = Router::new()
-        .middleware(rec("gate", &log, Some(Status::UNAUTHORIZED)))
         .middleware(rec("inner", &log, None))
+        .middleware(rec("gate", &log, Some(Status::UNAUTHORIZED)))
         .get("/x", move |_, _| {
             *flag.lock().unwrap() = true;
             Response::text("不应该执行")

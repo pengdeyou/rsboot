@@ -253,6 +253,10 @@ impl Router {
     ///
     /// 顺序自己定，框架不预设——"认证要在日志之前还是之后"取决于你想不想
     /// 让日志记录被拒绝的请求，这没有普适答案。
+    /// 注册中间件。
+    ///
+    /// **后注册的在外层** ✓（FastAPI 官方约定 ✓）：
+    /// 请求路径 `B → A → route` ✓，响应路径 `route → A → B` ✓。
     pub fn middleware<M: Middleware + 'static>(mut self, m: M) -> Self {
         self.middlewares.push(Box::new(m));
         self
@@ -330,7 +334,8 @@ impl Router {
             let _mw = crate::server::profile::start(crate::server::profile::HL_MW);
             let mut entered = 0;
             let mut short = None;
-            for m in &self.middlewares {
+            // **后注册的在外层** ✓（FastAPI ✓）→ before 倒着走 ✓
+            for m in self.middlewares.iter().rev() {
                 entered += 1;
                 if let Some(r) = m.before(req, ctx) {
                     short = Some(r);
@@ -346,9 +351,13 @@ impl Router {
         let _end = crate::server::profile::start(crate::server::profile::HL_END);
         let mut resp = self.finalize(resp, req, ctx);
 
-        // after：逆序（外层最后跑）。4xx/5xx 也过一遍——
-        // CORS 头加不到错误响应上，浏览器里就只剩一句"请求失败"。
-        for m in self.middlewares.iter().take(entered).rev() {
+        // after：正着走 ✓（先注册的先跑 ✓ = FastAPI 的响应路径 route→A→B ✓）
+        // 4xx/5xx 也过一遍——CORS 头加不到错误响应上 ✓ 浏览器里就只剩一句"请求失败" ✓。
+        // 注意 `take(entered)`：没进入过的层不该改一个它没参与过的响应 ✓（洋葱语义 ✓）。
+        // 进入过的层是**后注册的那几层** ✓（before 倒着走 ✓）
+        // → after 按注册顺序回退 ✓（FastAPI 的响应路径 route→A→B ✓）
+        let skip = self.middlewares.len().saturating_sub(entered);
+        for m in self.middlewares.iter().skip(skip) {
             resp = m.after(req, ctx, resp);
         }
         drop(_end);

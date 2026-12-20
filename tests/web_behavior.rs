@@ -154,9 +154,10 @@ fn w13_middleware_order() {
         .unwrap();
 
     call(&router, Method::Get, "/x");
+    // FastAPI 约定 ✓：**后注册的在外层** ✓
     assert_eq!(
         log.lock().unwrap().as_slice(),
-        ["before:outer", "before:inner", "after:inner", "after:outer"]
+        ["before:inner", "before:outer", "after:outer", "after:inner"]
     );
 }
 
