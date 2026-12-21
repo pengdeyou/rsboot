@@ -20,6 +20,7 @@
 //! - `rsboot-server`（姊妹包）：服务器运行时（排水 / 优雅退出）
 
 pub mod balancer;
+pub mod breaker;
 pub mod cloud;
 pub mod etcd;
 pub mod grpc;
@@ -31,6 +32,7 @@ pub mod resilience;
 pub mod traffic;
 
 pub use balancer::{Balancer, Canary, HashRing, LeastConn, Random, RoundRobin, Weighted};
+pub use breaker::{Breaker, BreakerOpenError, BreakerState};
 pub use etcd::{EtcdClient, EtcdRegistry, EtcdTransport, H2cTransport};
 pub use cloud::{micro, mono, Cloud};
 pub use instance::Instance;

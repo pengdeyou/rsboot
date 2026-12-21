@@ -107,25 +107,53 @@ impl Bulkhead {
 
 /// 重试策略（指数退避）。
 pub struct Retry {
-    /// 最多重试几次（不含首次）。
+    /// **总尝试次数**（含首次 ✓ M14 ✓）—— times=1 表示不重试 ✓
     pub times: u32,
     /// 初始退避。
     pub backoff: Duration,
+    /// 只对幂等操作重试 ✓（M16 ✓ 默认 true ✓ 生产上更安全 ✓）。
+    pub idempotent_only: bool,
 }
 
 impl Retry {
     pub fn new(times: u32, backoff: Duration) -> Self {
-        Self { times, backoff }
+        Self {
+            times,
+            backoff,
+            idempotent_only: true,
+        }
+    }
+
+    /// 只对幂等操作重试 ✓（M16 ✓）。
+    pub fn idempotent_only(mut self, value: bool) -> Self {
+        self.idempotent_only = value;
+        self
     }
 
     /// 按策略执行；`attempt(n)` 返回 Ok 即停。全失败返回最后一次的 Err。
     /// 注意：Rust 没有 context 取消，退避用 `thread::sleep`（调用方控制总超时）。
-    pub fn do_call<T, E, F>(&self, mut attempt: F) -> Result<T, E>
+    pub fn do_call<T, E, F>(&self, attempt: F) -> Result<T, E>
+    where
+        F: FnMut(u32) -> Result<T, E>,
+    {
+        self.do_call_idempotent(attempt, true)
+    }
+
+    /// 按策略执行；可指定本次操作是否幂等 ✓（M16 ✓）。
+    ///
+    /// 非幂等操作（写操作 ✓）**不重试** ✓ —— 重试可能重复扣款 ✓。
+    pub fn do_call_idempotent<T, E, F>(&self, mut attempt: F, idempotent: bool) -> Result<T, E>
     where
         F: FnMut(u32) -> Result<T, E>,
     {
         let mut last = None;
-        for i in 0..=self.times {
+        // M14：times 是总尝试次数（含首次 ✓）→ 循环 times 次 ✓
+        let mut attempts = if self.times == 0 { 1 } else { self.times };
+        // M16：只重试幂等操作 ✓（非幂等 → 只跑一次 ✓）
+        if self.idempotent_only && !idempotent {
+            attempts = 1;
+        }
+        for i in 0..attempts {
             if i > 0 {
                 let shift = (i - 1).min(20);
                 thread::sleep(self.backoff * (1u32 << shift));
@@ -216,6 +244,11 @@ impl Resilience {
             .get(service)
             .cloned()
             .or_else(|| self.defaults.clone())
+    }
+
+    /// 该服务是否配了策略 ✓（与 Go / Java 的 `Enabled` 同口径 ✓）。
+    pub fn enabled(&self, service: &str) -> bool {
+        self.policy_for(service).is_some()
     }
 
     /// 简化入口：按服务取规则，依次套限流 / 隔离 / 重试，给 Cloud 门面用。

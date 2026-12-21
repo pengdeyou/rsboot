@@ -1,0 +1,331 @@
+{
+  "version": "1.0",
+  "name": "家族微服务治理语料",
+  "description": "同一失败序列/调用序列 → 五语言行为完全一致。语义基准：家族规范 RESILIENCE-BEHAVIOR.md 的 M01~M20。",
+  "semantics": "resilience-v1",
+  "defaults": {
+    "failure_rate_threshold": 50,
+    "minimum_calls": 4,
+    "cooldown_seconds": 1,
+    "half_open_max_calls": 2
+  },
+  "breaker_cases": [
+    {
+      "id": "m02_below_minimum_calls",
+      "covers": "M02",
+      "title": "未达最小调用数 → 不熔断",
+      "actions": [
+        "fail",
+        "fail",
+        "fail"
+      ],
+      "expect_state": "closed"
+    },
+    {
+      "id": "m02_reaches_minimum_calls",
+      "covers": "M02",
+      "title": "达到最小调用数且失败率超阈值 → 打开",
+      "actions": [
+        "fail",
+        "fail",
+        "fail",
+        "fail"
+      ],
+      "expect_state": "open"
+    },
+    {
+      "id": "m02_mixed_failures",
+      "covers": "M02",
+      "title": "失败率 50% 恰好达阈值 → 打开",
+      "actions": [
+        "fail",
+        "success",
+        "fail",
+        "success"
+      ],
+      "expect_state": "open"
+    },
+    {
+      "id": "m02_success_does_not_reset",
+      "covers": "M02",
+      "title": "成功一次不清零失败统计（连续计数会被骗）",
+      "actions": [
+        "fail",
+        "success",
+        "fail",
+        "fail",
+        "fail"
+      ],
+      "expect_state": "open"
+    },
+    {
+      "id": "m02_half_failure_rate",
+      "covers": "M02",
+      "title": "失败率 25% 低于阈值 → 不熔断",
+      "actions": [
+        "fail",
+        "success",
+        "success",
+        "success",
+        "success"
+      ],
+      "expect_state": "closed"
+    },
+    {
+      "id": "m05_half_open_success_closes",
+      "covers": "M01,M05",
+      "title": "半开探针成功 → 回到 closed",
+      "actions": [
+        "fail",
+        "fail",
+        "fail",
+        "fail",
+        "wait",
+        "success"
+      ],
+      "expect_state": "closed"
+    },
+    {
+      "id": "m05_half_open_failure_reopens",
+      "covers": "M01,M05",
+      "title": "半开探针失败 → 重新打开",
+      "actions": [
+        "fail",
+        "fail",
+        "fail",
+        "fail",
+        "wait",
+        "fail"
+      ],
+      "expect_state": "open"
+    },
+    {
+      "id": "m04_open_stays_until_cooldown",
+      "covers": "M04,M07",
+      "title": "冷却期内保持 open",
+      "actions": [
+        "fail",
+        "fail",
+        "fail",
+        "fail",
+        "allow"
+      ],
+      "expect_state": "open",
+      "expect_allow": false
+    },
+    {
+      "id": "m04_after_cooldown_half_open",
+      "covers": "M04,M05",
+      "title": "冷却期后惰性推进到 half-open",
+      "actions": [
+        "fail",
+        "fail",
+        "fail",
+        "fail",
+        "wait",
+        "allow"
+      ],
+      "expect_state": "half-open",
+      "expect_allow": true
+    },
+    {
+      "id": "m07_open_does_not_count_failure",
+      "covers": "M07",
+      "title": "打开状态的拒绝不计入失败统计",
+      "actions": [
+        "fail",
+        "fail",
+        "fail",
+        "fail",
+        "allow"
+      ],
+      "expect_state": "open",
+      "expect_failures": 4
+    },
+    {
+      "id": "m06_reset_after_close",
+      "covers": "M06",
+      "title": "回到 closed 后统计清空",
+      "actions": [
+        "fail",
+        "fail",
+        "fail",
+        "fail",
+        "wait",
+        "success"
+      ],
+      "expect_state": "closed",
+      "expect_calls": 0,
+      "expect_failures": 0
+    }
+  ],
+  "limiter_cases": [
+    {
+      "id": "m08_burst_allowed",
+      "covers": "M08",
+      "title": "桶容量内的突发全部放行",
+      "rate": 1,
+      "burst": 5,
+      "acquires": 5,
+      "expect_allowed": 5
+    },
+    {
+      "id": "m08_bucket_empty_rejects",
+      "covers": "M08",
+      "title": "桶空后拒绝",
+      "rate": 1,
+      "burst": 3,
+      "acquires": 4,
+      "expect_allowed": 3
+    },
+    {
+      "id": "m09_acquire_n_all_or_nothing",
+      "covers": "M09",
+      "title": "取 N 个令牌要么全给要么不给",
+      "rate": 1,
+      "burst": 3,
+      "acquires_n": [
+        [
+          3,
+          true
+        ],
+        [
+          2,
+          false
+        ]
+      ],
+      "expect_allowed": 1
+    },
+    {
+      "id": "m10_per_key_isolation",
+      "covers": "M10",
+      "title": "不同 key 各有独立的桶",
+      "rate": 1,
+      "burst": 1,
+      "acquires_by_key": [
+        [
+          "a",
+          1
+        ],
+        [
+          "a",
+          2
+        ],
+        [
+          "b",
+          1
+        ]
+      ],
+      "expect_allowed": 2
+    },
+    {
+      "id": "m11_bucket_cleanup",
+      "covers": "M11",
+      "title": "清理长时间没动的桶",
+      "rate": 1,
+      "burst": 1,
+      "acquires": 1,
+      "expect_allowed": 1,
+      "cleanup_idle_seconds": 0.01,
+      "expect_cleaned_at_least": 1
+    }
+  ],
+  "bulkhead_cases": [
+    {
+      "id": "m12_concurrency_limit",
+      "covers": "M12",
+      "title": "达到并发上限后拒绝",
+      "limit": 2,
+      "acquires": 3,
+      "expect_allowed": 2
+    },
+    {
+      "id": "m13_release_restores",
+      "covers": "M13",
+      "title": "释放后可再获取且不变负数",
+      "limit": 1,
+      "acquires": 1,
+      "releases": 2
+    }
+  ],
+  "retry_cases": [
+    {
+      "id": "m14_total_attempts",
+      "covers": "M14",
+      "title": "times=3 → 总尝试 3 次（含首次）",
+      "times": 3,
+      "always_fail": true,
+      "expect_attempts": 3
+    },
+    {
+      "id": "m14_once_no_retry",
+      "covers": "M14",
+      "title": "times=1 → 只尝试 1 次",
+      "times": 1,
+      "always_fail": true,
+      "expect_attempts": 1
+    },
+    {
+      "id": "m17_stops_on_success",
+      "covers": "M17",
+      "title": "成功即停不重试",
+      "times": 5,
+      "fail_first_n": 1,
+      "expect_attempts": 2
+    },
+    {
+      "id": "m16_non_idempotent_no_retry",
+      "covers": "M16",
+      "title": "非幂等操作不重试",
+      "times": 3,
+      "always_fail": true,
+      "idempotent": false,
+      "expect_attempts": 1
+    },
+    {
+      "id": "m15_backoff_grows",
+      "covers": "M15",
+      "title": "退避递增（至少耗时一个基础退避）",
+      "times": 3,
+      "always_fail": true,
+      "backoff_millis": 20,
+      "expect_attempts": 3,
+      "expect_min_elapsed_millis": 40
+    }
+  ],
+  "defaults_case": {
+    "covers": "M03",
+    "title": "默认参数：50% / 20 次 / 10 秒 / 3 个探针",
+    "failure_rate_threshold": 50,
+    "minimum_calls": 20,
+    "cooldown_seconds": 10,
+    "half_open_max_calls": 3
+  },
+  "composition_cases": [
+    {
+      "id": "m18_limit_before_call",
+      "covers": "M18",
+      "title": "限流在最前：被限流时下游一次都不该被调用",
+      "limit_burst": 1,
+      "expect_calls": 1,
+      "expect_second_allowed": false
+    },
+    {
+      "id": "m19_retry_budget",
+      "covers": "M19",
+      "title": "重试次数受总尝试次数限制",
+      "times": 2,
+      "always_fail": true,
+      "expect_attempts": 2
+    },
+    {
+      "id": "m20_fallback_on_reject",
+      "covers": "M20",
+      "title": "被拒绝时走降级",
+      "limit_burst": 1,
+      "expect_calls": 1,
+      "fallback": "fallback",
+      "expect_result": "fallback"
+    }
+  ]
+}
