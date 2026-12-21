@@ -42,12 +42,14 @@ pub trait Middleware: Send + Sync {
 }
 
 pub mod cors;
+pub mod idempotency;
 pub mod limit;
 pub mod log;
 pub mod request_id;
 pub mod security;
 
 pub use cors::Cors;
+pub use idempotency::Idempotency;
 pub use limit::RateLimit;
 pub use log::RequestLog;
 pub use request_id::{request_id, RequestId};

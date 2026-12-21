@@ -646,7 +646,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rsbatis"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "rsbatis-core",
  "rsbatis-driver",
@@ -657,11 +657,11 @@ dependencies = [
 
 [[package]]
 name = "rsbatis-core"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 
 [[package]]
 name = "rsbatis-driver"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "flate2",
  "rsbatis-core",
@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "rsbatis-macros"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -680,7 +680,7 @@ dependencies = [
 
 [[package]]
 name = "rsbatis-migrate"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "rsbatis-core",
  "rsbatis-driver",
@@ -711,7 +711,7 @@ dependencies = [
 
 [[package]]
 name = "rsbatis-orm"
-version = "0.1.0-alpha.29"
+version = "0.1.0-alpha.30"
 dependencies = [
  "rsbatis-core",
  "rsbatis-driver",
