@@ -609,3 +609,37 @@ the measurement protocol live in [`docs/perf-log.md`](docs/perf-log.md).
 ## License
 
 MIT OR Apache-2.0, at your option.
+
+
+---
+
+## 链路追踪（W3C Trace Context）
+
+`src/observe/` ✓ —— 与 Go / Java / PHP / Python **同口径** ✓
+（家族规范 `gboot-cloud/docs/TRACE-BEHAVIOR.md` 的 T01~T20 ✓）。
+
+| 组件 | 类型 | 关键口径 |
+|---|---|---|
+| 上下文 | `TraceContext` | `traceparent` 解析与格式化 ✓ · 全零非法 ✓ · 版本处理 ✓ |
+| baggage | `Baggage` | 透传业务上下文 ✓ · 按 key 排序输出 ✓ |
+| 段 | `Span` | 属性覆盖写 ✓ · 结束后禁写 ✓ · 错误标记 ✓ |
+| 追踪器 | `Tracer` | 入站提取 ✓ · 采样以入站为准 ✓ · **不采样仍返回段** ✓ |
+
+```rust
+use rsboot::observe::Tracer;
+
+let mut tracer = Tracer::new("shop");
+if let Some(mut span) = tracer.start_request("GET /order", traceparent.as_deref()) {
+    span.attribute("user.id", "u1");
+    tracer.end(&mut span);
+}
+```
+
+## 追踪语料对照
+
+`tests/trace_corpus.json` ✓ —— 36 条用例 ✓ 覆盖 T01~T20 ✓
+与 Go / Java / PHP / Python **共用同一份** ✓ —— 解析结果必须完全一致 ✓。
+
+```bash
+cargo test --test trace_corpus
+```

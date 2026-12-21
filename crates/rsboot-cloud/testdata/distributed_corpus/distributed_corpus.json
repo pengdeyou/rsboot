@@ -1,0 +1,467 @@
+{
+  "version": "1.0",
+  "name": "家族分布式事务与锁语料",
+  "description": "同一操作序列 → 五语言行为完全一致。语义基准：家族规范 DISTRIBUTED-BEHAVIOR.md 的 D01~D20。",
+  "semantics": "distributed-v1",
+  "lock_cases": [
+    {
+      "id": "d01_second_try_rejected",
+      "covers": "D01",
+      "title": "同一 key 第二次 TryLock → 拒绝",
+      "operations": [
+        "try",
+        "try"
+      ],
+      "expect_acquired": [
+        true,
+        false
+      ]
+    },
+    {
+      "id": "d01_after_release_acquired",
+      "covers": "D01,D02",
+      "title": "释放后可以再拿到",
+      "operations": [
+        "try",
+        "release",
+        "try"
+      ],
+      "expect_acquired": [
+        true,
+        true
+      ]
+    },
+    {
+      "id": "d02_double_release_safe",
+      "covers": "D02,D03",
+      "title": "重复释放不抛错也不计数为负",
+      "operations": [
+        "try",
+        "release",
+        "release"
+      ],
+      "expect_acquired": [
+        true
+      ],
+      "expect_in_use": 0
+    },
+    {
+      "id": "d04_not_reentrant",
+      "covers": "D04",
+      "title": "不可重入：持有者再拿一次 → 失败",
+      "operations": [
+        "try",
+        "try"
+      ],
+      "expect_acquired": [
+        true,
+        false
+      ]
+    },
+    {
+      "id": "d05_key_isolation",
+      "covers": "D05",
+      "title": "不同 key 互不干扰",
+      "operations": [
+        "try:a",
+        "try:b"
+      ],
+      "expect_acquired": [
+        true,
+        true
+      ]
+    },
+    {
+      "id": "d06_locked_query",
+      "covers": "D06",
+      "title": "锁可见性：持有中查得到",
+      "operations": [
+        "try",
+        "locked"
+      ],
+      "expect_locked": [
+        true
+      ],
+      "expect_acquired": [
+        true
+      ]
+    },
+    {
+      "id": "d06_not_locked_after_release",
+      "covers": "D06",
+      "title": "释放后查不到",
+      "operations": [
+        "try",
+        "release",
+        "locked"
+      ],
+      "expect_locked": [
+        false
+      ],
+      "expect_acquired": [
+        true
+      ]
+    },
+    {
+      "id": "d03_ttl_expires",
+      "covers": "D03",
+      "title": "TTL 过期后可再拿到（持有者崩溃不留死锁）",
+      "operations": [
+        "try",
+        "expire",
+        "try"
+      ],
+      "expect_acquired": [
+        true,
+        true
+      ]
+    },
+    {
+      "id": "d18_lock_outside_transaction",
+      "covers": "D18",
+      "title": "锁在事务之外：拿锁 → 干活 → 释放锁",
+      "operations": [
+        "try",
+        "release",
+        "try"
+      ],
+      "expect_acquired": [
+        true,
+        true
+      ]
+    }
+  ],
+  "tcc_cases": [
+    {
+      "id": "d07_all_try_success_commits",
+      "covers": "D07,D08",
+      "title": "全部 Try 成功 → Confirm → committed",
+      "participants": [
+        {
+          "name": "p1",
+          "try": "ok",
+          "confirm": "ok",
+          "cancel": "ok"
+        },
+        {
+          "name": "p2",
+          "try": "ok",
+          "confirm": "ok",
+          "cancel": "ok"
+        }
+      ],
+      "expect_state": "committed",
+      "expect_phases": [
+        "try",
+        "try",
+        "confirm",
+        "confirm",
+        "committed"
+      ]
+    },
+    {
+      "id": "d08_try_failure_cancels",
+      "covers": "D08,D10",
+      "title": "第二个 Try 失败 → Cancel 已 Try 过的 → rolled-back",
+      "participants": [
+        {
+          "name": "p1",
+          "try": "ok",
+          "confirm": "ok",
+          "cancel": "ok"
+        },
+        {
+          "name": "p2",
+          "try": "fail",
+          "confirm": "ok",
+          "cancel": "ok"
+        }
+      ],
+      "expect_state": "rolled-back",
+      "expect_phases": [
+        "try",
+        "try-failed",
+        "cancel",
+        "rolled-back"
+      ]
+    },
+    {
+      "id": "d09_cancel_reverse_order",
+      "covers": "D09",
+      "title": "Cancel 逆序（后 Try 的先 Cancel）",
+      "participants": [
+        {
+          "name": "p1",
+          "try": "ok",
+          "confirm": "ok",
+          "cancel": "ok"
+        },
+        {
+          "name": "p2",
+          "try": "ok",
+          "confirm": "ok",
+          "cancel": "ok"
+        },
+        {
+          "name": "p3",
+          "try": "fail",
+          "confirm": "ok",
+          "cancel": "ok"
+        }
+      ],
+      "expect_state": "rolled-back",
+      "expect_phases": [
+        "try",
+        "try",
+        "try-failed",
+        "cancel",
+        "cancel",
+        "rolled-back"
+      ]
+    },
+    {
+      "id": "d10_cancel_only_tried",
+      "covers": "D10",
+      "title": "Try 失败的参与者不被 Cancel",
+      "participants": [
+        {
+          "name": "p1",
+          "try": "fail",
+          "confirm": "ok",
+          "cancel": "ok"
+        }
+      ],
+      "expect_state": "rolled-back",
+      "expect_phases": [
+        "try-failed",
+        "rolled-back"
+      ]
+    },
+    {
+      "id": "d11_idempotent_replay",
+      "covers": "D11,D12,D19",
+      "title": "同 txID 重复执行 → 已提交不重复跑",
+      "participants": [
+        {
+          "name": "p1",
+          "try": "ok",
+          "confirm": "ok",
+          "cancel": "ok"
+        }
+      ],
+      "expect_state": "committed",
+      "replay": true,
+      "expect_replay_state": "committed",
+      "expect_phases": [
+        "try",
+        "confirm",
+        "committed"
+      ]
+    },
+    {
+      "id": "d12_log_appended_only",
+      "covers": "D12",
+      "title": "事务日志只追加（阶段名齐全）",
+      "participants": [
+        {
+          "name": "p1",
+          "try": "ok",
+          "confirm": "ok",
+          "cancel": "ok"
+        }
+      ],
+      "expect_state": "committed",
+      "expect_phases": [
+        "try",
+        "confirm",
+        "committed"
+      ]
+    }
+  ],
+  "saga_cases": [
+    {
+      "id": "d13_steps_in_order",
+      "covers": "D13",
+      "title": "步骤按注册顺序执行",
+      "steps": [
+        {
+          "name": "s1",
+          "action": "ok",
+          "compensation": "ok"
+        },
+        {
+          "name": "s2",
+          "action": "ok",
+          "compensation": "ok"
+        }
+      ],
+      "expect_state": "done",
+      "expect_phases": [
+        "done",
+        "done",
+        "done"
+      ]
+    },
+    {
+      "id": "d14_compensate_reverse",
+      "covers": "D14",
+      "title": "补偿逆序（后做的先撤）",
+      "steps": [
+        {
+          "name": "s1",
+          "action": "ok",
+          "compensation": "ok"
+        },
+        {
+          "name": "s2",
+          "action": "ok",
+          "compensation": "ok"
+        },
+        {
+          "name": "s3",
+          "action": "fail",
+          "compensation": "ok"
+        }
+      ],
+      "expect_state": "compensated",
+      "expect_phases": [
+        "done",
+        "done",
+        "failed",
+        "compensated",
+        "compensated",
+        "compensated"
+      ]
+    },
+    {
+      "id": "d15_partial_when_compensation_fails",
+      "covers": "D15",
+      "title": "补偿不完整 → partial（不能报成功）",
+      "steps": [
+        {
+          "name": "s1",
+          "action": "ok",
+          "compensation": "fail"
+        },
+        {
+          "name": "s2",
+          "action": "fail",
+          "compensation": "ok"
+        }
+      ],
+      "expect_state": "partial",
+      "expect_phases": [
+        "done",
+        "failed",
+        "compensate-failed",
+        "partial"
+      ]
+    },
+    {
+      "id": "d17_failed_step_not_compensated",
+      "covers": "D13,D17",
+      "title": "失败的步骤自己不被补偿",
+      "steps": [
+        {
+          "name": "s1",
+          "action": "ok",
+          "compensation": "ok"
+        },
+        {
+          "name": "s2",
+          "action": "fail",
+          "compensation": "ok"
+        }
+      ],
+      "expect_state": "compensated",
+      "expect_phases": [
+        "done",
+        "failed",
+        "compensated",
+        "compensated"
+      ]
+    },
+    {
+      "id": "d16_compensation_idempotent",
+      "covers": "D16",
+      "title": "补偿幂等：重复补偿不改变结果",
+      "steps": [
+        {
+          "name": "s1",
+          "action": "ok",
+          "compensation": "ok"
+        },
+        {
+          "name": "s2",
+          "action": "fail",
+          "compensation": "ok"
+        }
+      ],
+      "expect_state": "compensated",
+      "idempotent_compensation": true,
+      "expect_phases": [
+        "done",
+        "failed",
+        "compensated",
+        "compensated"
+      ]
+    }
+  ],
+  "error_cases": [
+    {
+      "id": "d20_tcc_error_mentions_phase",
+      "covers": "D20",
+      "title": "TCC 失败信息含阶段与参与者",
+      "kind": "tcc",
+      "participants": [
+        {
+          "name": "inventory",
+          "try": "fail",
+          "confirm": "ok",
+          "cancel": "ok"
+        }
+      ],
+      "expect_error_contains": [
+        "inventory",
+        "try"
+      ]
+    },
+    {
+      "id": "d20_saga_error_mentions_step",
+      "covers": "D20",
+      "title": "Saga 失败信息含步骤名",
+      "kind": "saga",
+      "steps": [
+        {
+          "name": "payment",
+          "action": "fail",
+          "compensation": "ok"
+        }
+      ],
+      "expect_error_contains": [
+        "payment"
+      ]
+    },
+    {
+      "id": "d20_partial_error_mentions_compensation",
+      "covers": "D15,D20",
+      "title": "补偿不完整 → 错误里说明补偿不完整",
+      "kind": "saga",
+      "steps": [
+        {
+          "name": "s1",
+          "action": "ok",
+          "compensation": "fail"
+        },
+        {
+          "name": "s2",
+          "action": "fail",
+          "compensation": "ok"
+        }
+      ],
+      "expect_error_contains": [
+        "补偿"
+      ]
+    }
+  ]
+}

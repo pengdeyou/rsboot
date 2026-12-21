@@ -1,0 +1,342 @@
+{
+  "version": "1.0",
+  "name": "家族链路追踪语料",
+  "description": "同一 traceparent → 五语言解析/生成结果完全一致。语义基准：家族规范 TRACE-BEHAVIOR.md 的 T01~T20。",
+  "semantics": "trace-v1",
+  "parse_cases": [
+    {
+      "id": "t01_standard",
+      "covers": "T01,T03",
+      "header": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      "valid": true,
+      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "span_id": "00f067aa0ba902b7",
+      "sampled": true
+    },
+    {
+      "id": "t02_short_trace_id",
+      "covers": "T02",
+      "header": "00-4bf92f3577b34da6a3ce929d0e0e473-00f067aa0ba902b7-01",
+      "valid": false
+    },
+    {
+      "id": "t02_short_span_id",
+      "covers": "T02",
+      "header": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902-01",
+      "valid": false
+    },
+    {
+      "id": "t02_short_flags",
+      "covers": "T02",
+      "header": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-1",
+      "valid": false
+    },
+    {
+      "id": "t02_missing_segment",
+      "covers": "T02",
+      "header": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7",
+      "valid": false
+    },
+    {
+      "id": "t02_extra_segment_v00",
+      "covers": "T02",
+      "header": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01-extra",
+      "valid": false
+    },
+    {
+      "id": "t03_uppercase",
+      "covers": "T03",
+      "header": "00-4BF92F3577B34DA6A3CE929D0E0E4736-00F067AA0BA902B7-01",
+      "valid": true,
+      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "span_id": "00f067aa0ba902b7",
+      "sampled": true
+    },
+    {
+      "id": "t04_zero_trace_id",
+      "covers": "T04",
+      "header": "00-00000000000000000000000000000000-00f067aa0ba902b7-01",
+      "valid": false
+    },
+    {
+      "id": "t04_zero_span_id",
+      "covers": "T04",
+      "header": "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01",
+      "valid": false
+    },
+    {
+      "id": "t05_version_ff",
+      "covers": "T05",
+      "header": "ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      "valid": false
+    },
+    {
+      "id": "t05_future_version",
+      "covers": "T05",
+      "header": "01-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01-extra",
+      "valid": true,
+      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "span_id": "00f067aa0ba902b7",
+      "sampled": true
+    },
+    {
+      "id": "t06_flags_zero",
+      "covers": "T06",
+      "header": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00",
+      "valid": true,
+      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "span_id": "00f067aa0ba902b7",
+      "sampled": false
+    },
+    {
+      "id": "t06_flags_other_bits",
+      "covers": "T06",
+      "header": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-03",
+      "valid": true,
+      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "span_id": "00f067aa0ba902b7",
+      "sampled": true
+    },
+    {
+      "id": "t02_non_hex",
+      "covers": "T02,T03",
+      "header": "00-4bf92f3577b34da6a3ce929d0e0e473g-00f067aa0ba902b7-01",
+      "valid": false
+    },
+    {
+      "id": "t07_empty",
+      "covers": "T07",
+      "header": "",
+      "valid": false
+    }
+  ],
+  "baggage_cases": [
+    {
+      "id": "t19_simple",
+      "covers": "T19",
+      "header": "tenant=acme,user=u1",
+      "expect": {
+        "tenant": "acme",
+        "user": "u1"
+      }
+    },
+    {
+      "id": "t19_spaces",
+      "covers": "T19",
+      "header": "tenant = acme , user = u1",
+      "expect": {
+        "tenant": "acme",
+        "user": "u1"
+      }
+    },
+    {
+      "id": "t19_empty_value",
+      "covers": "T19",
+      "header": "tenant=",
+      "expect": {
+        "tenant": ""
+      }
+    },
+    {
+      "id": "t19_garbage",
+      "covers": "T19",
+      "header": "novalue,=x,ok=1",
+      "expect": {
+        "ok": "1"
+      }
+    },
+    {
+      "id": "t19_empty",
+      "covers": "T19",
+      "header": "",
+      "expect": {}
+    }
+  ],
+  "inject_cases": [
+    {
+      "id": "t08_inject_current_span",
+      "covers": "T08",
+      "title": "出站注入的是当前 span（parent-id = 当前 span-id）",
+      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "span_id": "00f067aa0ba902b7",
+      "sampled": true,
+      "expect_header": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    },
+    {
+      "id": "t08_inject_not_sampled",
+      "covers": "T08,T06",
+      "title": "不采样时注入的 flags 最低位为 0",
+      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "span_id": "00f067aa0ba902b7",
+      "sampled": false,
+      "expect_header": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00"
+    }
+  ],
+  "chain_cases": [
+    {
+      "id": "t09_service_chain",
+      "covers": "T09",
+      "title": "下游解析上游注入的头 → trace-id 相同 ✓ parent-id = 上游 span-id ✓",
+      "upstream_trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "upstream_span_id": "00f067aa0ba902b7",
+      "expect_downstream_trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "expect_downstream_parent_id": "00f067aa0ba902b7"
+    }
+  ],
+  "isolation_cases": [
+    {
+      "id": "t10_context_not_crossed",
+      "covers": "T10",
+      "title": "两个请求的 trace-id 不同（上下文不串）",
+      "expect_different": true
+    }
+  ],
+  "span_cases": [
+    {
+      "id": "t11_root_span_no_inbound",
+      "covers": "T11",
+      "title": "无入站 → 根 span（无父 ✓）",
+      "inbound": null,
+      "local_sampler": true,
+      "expect_sampled": true,
+      "expect_parent_id": "",
+      "expect_recorded": 1
+    },
+    {
+      "id": "t11_child_has_parent",
+      "covers": "T11",
+      "title": "有入站 → 父是入站的 span-id ✓",
+      "inbound": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      "local_sampler": true,
+      "expect_sampled": true,
+      "expect_trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "expect_parent_id": "00f067aa0ba902b7",
+      "expect_recorded": 1
+    },
+    {
+      "id": "t16_inbound_sampled",
+      "covers": "T16",
+      "title": "入站 sampled=1 → 采样 ✓",
+      "inbound": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      "local_sampler": true,
+      "expect_sampled": true,
+      "expect_trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "expect_parent_id": "00f067aa0ba902b7",
+      "expect_recorded": 1
+    },
+    {
+      "id": "t16_inbound_not_sampled",
+      "covers": "T16",
+      "title": "入站 sampled=0 → 不采样（但仍返回 span ✓）",
+      "inbound": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00",
+      "local_sampler": true,
+      "expect_sampled": false,
+      "expect_trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "expect_parent_id": "00f067aa0ba902b7",
+      "expect_recorded": 0
+    },
+    {
+      "id": "t17_sampling_consistent",
+      "covers": "T17",
+      "title": "同一 trace 内采样决策一致（以入站为准 ✓）",
+      "inbound": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00",
+      "local_sampler": true,
+      "expect_sampled": false,
+      "expect_trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "expect_recorded": 0,
+      "expect_parent_id": "00f067aa0ba902b7"
+    },
+    {
+      "id": "t18_local_sampler_denies",
+      "covers": "T18",
+      "title": "无入站 + 本地策略不采 → 不采 ✓",
+      "inbound": null,
+      "local_sampler": false,
+      "expect_sampled": false,
+      "expect_recorded": 0,
+      "expect_parent_id": ""
+    },
+    {
+      "id": "t18_inbound_overrides_local",
+      "covers": "T18",
+      "title": "有入站 → 本地策略不干预 ✓",
+      "inbound": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      "local_sampler": false,
+      "expect_sampled": true,
+      "expect_trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "expect_recorded": 1,
+      "expect_parent_id": "00f067aa0ba902b7"
+    }
+  ],
+  "attribute_cases": [
+    {
+      "id": "t20_attribute_overwrite",
+      "covers": "T20",
+      "title": "重复设置覆盖旧值 ✓",
+      "attributes": [
+        {
+          "key": "k",
+          "value": "v1"
+        },
+        {
+          "key": "k",
+          "value": "v2"
+        }
+      ],
+      "expect": {
+        "k": "v2"
+      }
+    },
+    {
+      "id": "t20_empty_key_ignored",
+      "covers": "T20",
+      "title": "属性名为空 → 忽略 ✓",
+      "attributes": [
+        {
+          "key": "",
+          "value": "v"
+        }
+      ],
+      "expect": {}
+    },
+    {
+      "id": "t14_no_write_after_end",
+      "covers": "T14",
+      "title": "结束后不可再写属性 ✓",
+      "attributes": [
+        {
+          "key": "k",
+          "value": "v"
+        }
+      ],
+      "end_first": true,
+      "expect": {}
+    },
+    {
+      "id": "t15_error_marked",
+      "covers": "T15",
+      "title": "错误标记 ✓",
+      "attributes": [
+        {
+          "key": "error",
+          "value": "boom"
+        }
+      ],
+      "mark_error": true,
+      "expect": {
+        "error": "boom"
+      },
+      "expect_status": "error"
+    }
+  ],
+  "id_cases": [
+    {
+      "id": "t12_t13_id_format",
+      "covers": "T12,T13",
+      "title": "trace-id 32 位十六进制 ✓ span-id 16 位 ✓ 都不能全零 ✓",
+      "expect_trace_id_length": 32,
+      "expect_span_id_length": 16,
+      "expect_not_all_zero": true
+    }
+  ]
+}

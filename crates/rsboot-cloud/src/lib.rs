@@ -22,6 +22,7 @@
 pub mod balancer;
 pub mod breaker;
 pub mod cloud;
+pub mod distributed;
 pub mod etcd;
 pub mod grpc;
 pub mod http2;
@@ -33,6 +34,10 @@ pub mod traffic;
 
 pub use balancer::{Balancer, Canary, HashRing, LeastConn, Random, RoundRobin, Weighted};
 pub use breaker::{Breaker, BreakerOpenError, BreakerState};
+pub use distributed::{
+    LockHandle, MemoryLock, MemoryTxLog, Saga, SagaState, SagaStep, Tcc, TccParticipant, TccResult,
+    TxLog,
+};
 pub use etcd::{EtcdClient, EtcdRegistry, EtcdTransport, H2cTransport};
 pub use cloud::{micro, mono, Cloud};
 pub use instance::Instance;

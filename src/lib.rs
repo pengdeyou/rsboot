@@ -23,6 +23,7 @@
 static TC_ALLOC: support::tcache::TcAlloc = support::tcache::TcAlloc;
 
 pub mod cache;
+pub mod observe;
 pub mod config;
 pub mod error;
 pub mod runtime;
