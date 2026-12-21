@@ -1,0 +1,911 @@
+{
+  "version": "1.0",
+  "name": "家族 gRPC 线格式语料",
+  "description": "同一消息+同一值→五语言编码字节完全一致。语义基准：gRPC over HTTP/2 官方线格式 + protobuf wire 格式。规范见 gboot-grpc/docs/GRPC-BEHAVIOR.md。",
+  "semantics": "grpc-wire-v1",
+  "cases": [
+    {
+      "id": "frame_empty",
+      "covers": "G01,G03",
+      "title": "空消息帧：5 字节帧头 + 零长度",
+      "kind": "frame",
+      "input_hex": "",
+      "expect_hex": "0000000000"
+    },
+    {
+      "id": "frame_simple",
+      "covers": "G01",
+      "title": "普通帧：标志 0 + 大端长度 + 消息体",
+      "kind": "frame",
+      "input_hex": "0801",
+      "expect_hex": "00000000020801"
+    },
+    {
+      "id": "frame_large_len",
+      "covers": "G01",
+      "title": "大端长度：跨字节边界（0x0102 = 258）",
+      "kind": "frame",
+      "input_hex": "aabbccddeeff0011",
+      "expect_hex": "0000000008aabbccddeeff0011"
+    },
+    {
+      "id": "frame_declared_too_long",
+      "covers": "G02",
+      "title": "帧解码边界：声明长度超过实际字节 → 报错",
+      "kind": "frame_invalid",
+      "input_hex": "000000000a0102",
+      "expect_error": true
+    },
+    {
+      "id": "frame_header_incomplete",
+      "covers": "G02",
+      "title": "帧解码边界：不足 5 字节帧头 → 报错",
+      "kind": "frame_invalid",
+      "input_hex": "0000",
+      "expect_error": true
+    },
+    {
+      "id": "frame_extra_bytes",
+      "covers": "G02",
+      "title": "帧解码边界：声明长度小于实际字节 → 取前 length 字节",
+      "kind": "frame_prefix",
+      "input_hex": "000000000208011122",
+      "expect_hex": "0801"
+    },
+    {
+      "id": "frame_compressed_flag",
+      "covers": "G02",
+      "title": "帧解码边界：压缩标志非 0 → 报错（本规范只支持未压缩）",
+      "kind": "frame_invalid",
+      "input_hex": "0100000000",
+      "expect_error": true
+    },
+    {
+      "id": "proto_varint_1",
+      "covers": "G11,G12",
+      "title": "varint 字段号 1 = int64 值 1",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "value",
+            "number": 1,
+            "type": "int64"
+          }
+        ]
+      },
+      "values": {
+        "value": 1
+      },
+      "expect_hex": "0801"
+    },
+    {
+      "id": "proto_varint_300",
+      "covers": "G12",
+      "title": "varint 多字节：300 → 0xAC 0x02",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "value",
+            "number": 1,
+            "type": "int64"
+          }
+        ]
+      },
+      "values": {
+        "value": 300
+      },
+      "expect_hex": "08ac02"
+    },
+    {
+      "id": "proto_varint_max_u64",
+      "covers": "G12",
+      "title": "varint 边界：uint64 最大值占 10 字节",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "value",
+            "number": 1,
+            "type": "uint64"
+          }
+        ]
+      },
+      "values": {
+        "value": "uint64:18446744073709551615"
+      },
+      "expect_hex": "08ffffffffffffffffff01"
+    },
+    {
+      "id": "proto_varint_negative",
+      "covers": "G12",
+      "title": "int64 负数：补码 varint 占 10 字节（不用 zigzag）",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "value",
+            "number": 1,
+            "type": "int64"
+          }
+        ]
+      },
+      "values": {
+        "value": -1
+      },
+      "expect_hex": "08ffffffffffffffffff01"
+    },
+    {
+      "id": "proto_zigzag_neg1",
+      "covers": "G13",
+      "title": "sint64 zigzag：-1 → 1",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "value",
+            "number": 1,
+            "type": "sint64"
+          }
+        ]
+      },
+      "values": {
+        "value": -1
+      },
+      "expect_hex": "0801"
+    },
+    {
+      "id": "proto_zigzag_1",
+      "covers": "G13",
+      "title": "sint64 zigzag：1 → 2",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "value",
+            "number": 1,
+            "type": "sint64"
+          }
+        ]
+      },
+      "values": {
+        "value": 1
+      },
+      "expect_hex": "0802"
+    },
+    {
+      "id": "proto_zigzag_neg2",
+      "covers": "G13",
+      "title": "sint64 zigzag：-2 → 3",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "value",
+            "number": 1,
+            "type": "sint64"
+          }
+        ]
+      },
+      "values": {
+        "value": -2
+      },
+      "expect_hex": "0803"
+    },
+    {
+      "id": "proto_zigzag_64",
+      "covers": "G13",
+      "title": "sint64 zigzag：-64 → 127",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "value",
+            "number": 1,
+            "type": "sint64"
+          }
+        ]
+      },
+      "values": {
+        "value": -64
+      },
+      "expect_hex": "087f"
+    },
+    {
+      "id": "proto_sint32_neg1",
+      "covers": "G13",
+      "title": "sint32 zigzag：-1 → 1（32 位算术右移）",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "value",
+            "number": 1,
+            "type": "sint32"
+          }
+        ]
+      },
+      "values": {
+        "value": -1
+      },
+      "expect_hex": "0801"
+    },
+    {
+      "id": "proto_zero_omitted",
+      "covers": "G14",
+      "title": "proto3 零值省略：int64 的 0 不写",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "value",
+            "number": 1,
+            "type": "int64"
+          }
+        ]
+      },
+      "values": {
+        "value": 0
+      },
+      "expect_hex": ""
+    },
+    {
+      "id": "proto_zero_bool_omitted",
+      "covers": "G14",
+      "title": "proto3 零值省略：bool 的 false 不写",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "flag",
+            "number": 1,
+            "type": "bool"
+          }
+        ]
+      },
+      "values": {
+        "flag": false
+      },
+      "expect_hex": ""
+    },
+    {
+      "id": "proto_zero_string_omitted",
+      "covers": "G14",
+      "title": "proto3 零值省略：string 的空串不写",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "text",
+            "number": 1,
+            "type": "string"
+          }
+        ]
+      },
+      "values": {
+        "text": ""
+      },
+      "expect_hex": ""
+    },
+    {
+      "id": "proto_zero_float_omitted",
+      "covers": "G14",
+      "title": "proto3 零值省略：double 的 0.0 不写",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "ratio",
+            "number": 1,
+            "type": "double"
+          }
+        ]
+      },
+      "values": {
+        "ratio": 0
+      },
+      "expect_hex": ""
+    },
+    {
+      "id": "proto_field_order",
+      "covers": "G15",
+      "title": "字段按编号升序写出（声明顺序相反）",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "third",
+            "number": 3,
+            "type": "int64"
+          },
+          {
+            "name": "first",
+            "number": 1,
+            "type": "int64"
+          },
+          {
+            "name": "second",
+            "number": 2,
+            "type": "int64"
+          }
+        ]
+      },
+      "values": {
+        "third": 3,
+        "first": 1,
+        "second": 2
+      },
+      "expect_hex": "080110021803"
+    },
+    {
+      "id": "proto_string",
+      "covers": "G11,G18",
+      "title": "string 字段：LENGTH 线类型 + UTF-8 字节",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "name",
+            "number": 1,
+            "type": "string"
+          }
+        ]
+      },
+      "values": {
+        "name": "hello"
+      },
+      "expect_hex": "0a0568656c6c6f"
+    },
+    {
+      "id": "proto_string_unicode",
+      "covers": "G18",
+      "title": "string 字段：多字节 UTF-8 按字节数算长度",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "name",
+            "number": 1,
+            "type": "string"
+          }
+        ]
+      },
+      "values": {
+        "name": "中"
+      },
+      "expect_hex": "0a03e4b8ad"
+    },
+    {
+      "id": "proto_bytes",
+      "covers": "G11,G18",
+      "title": "bytes 字段：原始字节不做 UTF-8 校验",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "raw",
+            "number": 1,
+            "type": "bytes"
+          }
+        ]
+      },
+      "values": {
+        "raw": "hex:00ff10"
+      },
+      "expect_hex": "0a0300ff10"
+    },
+    {
+      "id": "proto_bool_true",
+      "covers": "G11",
+      "title": "bool true → varint 1",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "flag",
+            "number": 1,
+            "type": "bool"
+          }
+        ]
+      },
+      "values": {
+        "flag": true
+      },
+      "expect_hex": "0801"
+    },
+    {
+      "id": "proto_fixed32",
+      "covers": "G11",
+      "title": "float 字段：FIXED32 小端 4 字节",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "ratio",
+            "number": 1,
+            "type": "float"
+          }
+        ]
+      },
+      "values": {
+        "ratio": 1
+      },
+      "expect_hex": "0d0000803f"
+    },
+    {
+      "id": "proto_fixed64",
+      "covers": "G11",
+      "title": "double 字段：FIXED64 小端 8 字节",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "ratio",
+            "number": 1,
+            "type": "double"
+          }
+        ]
+      },
+      "values": {
+        "ratio": 1
+      },
+      "expect_hex": "09000000000000f03f"
+    },
+    {
+      "id": "proto_nested",
+      "covers": "G16",
+      "title": "嵌套 message：LENGTH + 长度前缀 + 子消息",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "inner",
+            "number": 1,
+            "type": "message",
+            "sub": {
+              "fields": [
+                {
+                  "name": "value",
+                  "number": 1,
+                  "type": "int64"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "values": {
+        "inner": {
+          "value": 150
+        }
+      },
+      "expect_hex": "0a03089601"
+    },
+    {
+      "id": "proto_nested_deep",
+      "covers": "G16",
+      "title": "嵌套 message：两层嵌套",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "outer",
+            "number": 1,
+            "type": "message",
+            "sub": {
+              "fields": [
+                {
+                  "name": "inner",
+                  "number": 1,
+                  "type": "message",
+                  "sub": {
+                    "fields": [
+                      {
+                        "name": "value",
+                        "number": 1,
+                        "type": "int64"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "values": {
+        "outer": {
+          "inner": {
+            "value": 7
+          }
+        }
+      },
+      "expect_hex": "0a040a020807"
+    },
+    {
+      "id": "proto_repeated_packed",
+      "covers": "G17",
+      "title": "repeated 数值：packed 成一个 LENGTH 字段",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "values",
+            "number": 1,
+            "type": "int64",
+            "repeated": true
+          }
+        ]
+      },
+      "values": {
+        "values": [
+          1,
+          2,
+          3
+        ]
+      },
+      "expect_hex": "0a03010203"
+    },
+    {
+      "id": "proto_repeated_empty",
+      "covers": "G17",
+      "title": "repeated 空数组：不写任何字节",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "values",
+            "number": 1,
+            "type": "int64",
+            "repeated": true
+          }
+        ]
+      },
+      "values": {
+        "values": []
+      },
+      "expect_hex": ""
+    },
+    {
+      "id": "proto_repeated_string",
+      "covers": "G17,G18",
+      "title": "repeated string：每个元素一个 LENGTH 字段（不 packed）",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "tags",
+            "number": 1,
+            "type": "string",
+            "repeated": true
+          }
+        ]
+      },
+      "values": {
+        "tags": [
+          "a",
+          "bc"
+        ]
+      },
+      "expect_hex": "0a01610a026263"
+    },
+    {
+      "id": "proto_repeated_zero_element",
+      "covers": "G14,G17",
+      "title": "repeated 里的零值元素仍然要写（与标量零值省略不同）",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "values",
+            "number": 1,
+            "type": "int64",
+            "repeated": true
+          }
+        ]
+      },
+      "values": {
+        "values": [
+          0,
+          1
+        ]
+      },
+      "expect_hex": "0a020001"
+    },
+    {
+      "id": "proto_multi_field",
+      "covers": "G11,G15",
+      "title": "多字段混合：int64 + string + bool",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "id",
+            "number": 1,
+            "type": "int64"
+          },
+          {
+            "name": "name",
+            "number": 2,
+            "type": "string"
+          },
+          {
+            "name": "active",
+            "number": 3,
+            "type": "bool"
+          }
+        ]
+      },
+      "values": {
+        "id": 42,
+        "name": "abc",
+        "active": true
+      },
+      "expect_hex": "082a12036162631801"
+    },
+    {
+      "id": "proto_field_number_large",
+      "covers": "G11",
+      "title": "大字段编号：tag = (编号 << 3) | 线类型",
+      "kind": "proto",
+      "message": {
+        "fields": [
+          {
+            "name": "value",
+            "number": 536870911,
+            "type": "int64"
+          }
+        ]
+      },
+      "values": {
+        "value": 1
+      },
+      "expect_hex": "f8ffffff0f01"
+    }
+  ],
+  "paths": [
+    {
+      "covers": "G05",
+      "input": "",
+      "expect": "/"
+    },
+    {
+      "covers": "G05",
+      "input": "user/Get",
+      "expect": "/user/Get"
+    },
+    {
+      "covers": "G05",
+      "input": "/user/Get",
+      "expect": "/user/Get"
+    },
+    {
+      "covers": "G05",
+      "input": "/",
+      "expect": "/"
+    },
+    {
+      "covers": "G20",
+      "input": "/demo.UserService/GetUser",
+      "service": "demo.UserService",
+      "method": "GetUser"
+    },
+    {
+      "covers": "G20",
+      "input": "/UserService/GetUser",
+      "service": "UserService",
+      "method": "GetUser"
+    },
+    {
+      "covers": "G20",
+      "input": "demo.UserService/GetUser",
+      "service": "demo.UserService",
+      "method": "GetUser"
+    }
+  ],
+  "statuses": [
+    {
+      "covers": "G07",
+      "scenario": "invalid_argument",
+      "status": 3
+    },
+    {
+      "covers": "G07",
+      "scenario": "deadline_exceeded",
+      "status": 4
+    },
+    {
+      "covers": "G07",
+      "scenario": "not_found",
+      "status": 5
+    },
+    {
+      "covers": "G07",
+      "scenario": "already_exists",
+      "status": 6
+    },
+    {
+      "covers": "G07",
+      "scenario": "permission_denied",
+      "status": 7
+    },
+    {
+      "covers": "G07",
+      "scenario": "resource_exhausted",
+      "status": 8
+    },
+    {
+      "covers": "G07",
+      "scenario": "unimplemented",
+      "status": 12
+    },
+    {
+      "covers": "G07",
+      "scenario": "internal",
+      "status": 13
+    },
+    {
+      "covers": "G07",
+      "scenario": "unavailable",
+      "status": 14
+    },
+    {
+      "covers": "G07",
+      "scenario": "unauthenticated",
+      "status": 16
+    }
+  ],
+  "contents": [
+    {
+      "covers": "G04",
+      "value": "application/grpc",
+      "valid": true,
+      "grpc": true
+    },
+    {
+      "covers": "G04",
+      "value": "application/grpc+proto",
+      "valid": true,
+      "grpc": true
+    },
+    {
+      "covers": "G04",
+      "value": "application/grpc+json",
+      "valid": true,
+      "grpc": true
+    },
+    {
+      "covers": "G04",
+      "value": "application/grpc; charset=utf-8",
+      "valid": true,
+      "grpc": true
+    },
+    {
+      "covers": "G04",
+      "value": "APPLICATION/GRPC+PROTO",
+      "valid": true,
+      "grpc": true
+    },
+    {
+      "covers": "G04",
+      "value": "application/json",
+      "valid": false,
+      "grpc": false
+    },
+    {
+      "covers": "G04",
+      "value": "",
+      "valid": false,
+      "grpc": false
+    }
+  ],
+  "reserved": [
+    {
+      "covers": "G10",
+      "name": "content-type",
+      "reserved": true
+    },
+    {
+      "covers": "G10",
+      "name": "Content-Type",
+      "reserved": true
+    },
+    {
+      "covers": "G10",
+      "name": "grpc-timeout",
+      "reserved": true
+    },
+    {
+      "covers": "G10",
+      "name": "Grpc-Timeout",
+      "reserved": true
+    },
+    {
+      "covers": "G10",
+      "name": "te",
+      "reserved": true
+    },
+    {
+      "covers": "G10",
+      "name": "user-agent",
+      "reserved": true
+    },
+    {
+      "covers": "G10",
+      "name": "x-custom",
+      "reserved": false
+    },
+    {
+      "covers": "G10",
+      "name": "authorization",
+      "reserved": false
+    }
+  ],
+  "trailers": [
+    {
+      "covers": "G06",
+      "status": 0,
+      "message": "",
+      "expect_status": "0",
+      "expect_message_present": false
+    },
+    {
+      "covers": "G06",
+      "status": 5,
+      "message": "用户不存在",
+      "expect_status": "5",
+      "expect_message_present": true
+    },
+    {
+      "covers": "G06",
+      "status": 13,
+      "message": "服务内部错误",
+      "expect_status": "13",
+      "expect_message_present": true
+    },
+    {
+      "covers": "G06",
+      "status": 14,
+      "message": "下游不可用",
+      "expect_status": "14",
+      "expect_message_present": true
+    }
+  ],
+  "internal_errors": [
+    {
+      "covers": "G08",
+      "kind": "internal",
+      "message": "服务内部错误",
+      "leaks": false
+    },
+    {
+      "covers": "G08",
+      "kind": "invalid_argument",
+      "message": "参数 name 不能为空",
+      "leaks": true
+    }
+  ],
+  "metadata": [
+    {
+      "covers": "G09",
+      "name": "X-Custom-Id",
+      "expect": "x-custom-id"
+    },
+    {
+      "covers": "G09",
+      "name": "authorization",
+      "expect": "authorization"
+    },
+    {
+      "covers": "G09",
+      "name": "GRPC-STATUS",
+      "expect": "grpc-status"
+    },
+    {
+      "covers": "G09",
+      "name": "User-Agent",
+      "expect": "user-agent"
+    }
+  ]
+}
