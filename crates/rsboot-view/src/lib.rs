@@ -97,10 +97,12 @@
 //! Smarty 默认不转义（PHP 时代的选择），这里故意不跟随：忘记写 `|escape`
 //! 的代价是 XSS，忘记写 `|raw` 的代价只是看到一个 `&lt;div&gt;`。
 
+mod jinja;
 mod parse;
 mod render;
 mod store;
 
+pub use jinja::{vrender, VOptions};
 pub use parse::SyntaxError;
 pub use render::escape_html;
 pub use store::now_secs;

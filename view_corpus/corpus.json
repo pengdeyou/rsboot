@@ -1,0 +1,369 @@
+{
+  "version": "1.0",
+  "name": "家族 View 层模板语料",
+  "description": "同一模板+同一数据→五语言渲染字节一致。语义基准：pboot-view(Jinja 3.x)。规范见 gboot-core/docs/VIEW-BEHAVIOR.md。",
+  "semantics": "jinja3",
+  "escape_table": {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&#34;",
+    "'": "&#39;"
+  },
+  "cases": [
+    {
+      "id": "var_string",
+      "covers": "V01",
+      "title": "变量插值：字符串",
+      "template": "Hello {{ name }}!",
+      "data": {
+        "name": "World"
+      },
+      "expect": "Hello World!"
+    },
+    {
+      "id": "var_int",
+      "covers": "V01",
+      "title": "变量插值：整数最短形式",
+      "template": "n={{ n }}",
+      "data": {
+        "n": 1500
+      },
+      "expect": "n=1500"
+    },
+    {
+      "id": "var_bool",
+      "covers": "V01",
+      "title": "变量插值：布尔大驼峰",
+      "template": "{{ a }}|{{ b }}",
+      "data": {
+        "a": true,
+        "b": false
+      },
+      "expect": "True|False"
+    },
+    {
+      "id": "attr_dot",
+      "covers": "V02",
+      "title": "属性访问",
+      "template": "{{ user.name }}",
+      "data": {
+        "user": {
+          "name": "Alice"
+        }
+      },
+      "expect": "Alice"
+    },
+    {
+      "id": "attr_index",
+      "covers": "V02",
+      "title": "下标访问",
+      "template": "{{ items[0] }}|{{ items.1 }}",
+      "data": {
+        "items": [
+          "x",
+          "y"
+        ]
+      },
+      "expect": "x|y"
+    },
+    {
+      "id": "attr_chain_null",
+      "covers": "V02",
+      "title": "链式访问遇 null 为空串",
+      "template": "[{{ a.b.c }}]",
+      "data": {
+        "a": null
+      },
+      "expect": "[]",
+      "env": "chainable_undefined"
+    },
+    {
+      "id": "attr_key_method",
+      "covers": "V02",
+      "title": "同名键用方括号避开方法",
+      "template": "{{ o['items'] }}",
+      "data": {
+        "o": {
+          "items": "OK"
+        }
+      },
+      "expect": "OK"
+    },
+    {
+      "id": "esc_all",
+      "covers": "V03",
+      "title": "HTML 全字符转义",
+      "template": "{{ s }}",
+      "data": {
+        "s": "&<>\"'"
+      },
+      "expect": "&amp;&lt;&gt;&#34;&#39;"
+    },
+    {
+      "id": "esc_no_double",
+      "covers": "V03",
+      "title": "不二次转义",
+      "template": "{{ s }}",
+      "data": {
+        "s": "&amp;"
+      },
+      "expect": "&amp;amp;"
+    },
+    {
+      "id": "filter_safe",
+      "covers": "V04",
+      "title": "safe 显式放行",
+      "template": "{{ s }}|{{ s|safe }}",
+      "data": {
+        "s": "<b>x</b>"
+      },
+      "expect": "&lt;b&gt;x&lt;/b&gt;|<b>x</b>"
+    },
+    {
+      "id": "undefined_empty",
+      "covers": "V05",
+      "title": "未定义渲染为空串",
+      "template": "[{{ missing }}]",
+      "data": {},
+      "expect": "[]"
+    },
+    {
+      "id": "null_none",
+      "covers": "V05",
+      "title": "null 渲染为 None",
+      "template": "[{{ v }}]",
+      "data": {
+        "v": null
+      },
+      "expect": "[None]"
+    },
+    {
+      "id": "if_else",
+      "covers": "V06",
+      "title": "if/elif/else",
+      "template": "{% if x %}A{% elif y %}B{% else %}C{% endif %}",
+      "data": {
+        "x": false,
+        "y": true
+      },
+      "expect": "B"
+    },
+    {
+      "id": "if_compare",
+      "covers": "V06",
+      "title": "比较运算",
+      "template": "{% if n >= 3 %}ge{% endif %}",
+      "data": {
+        "n": 3
+      },
+      "expect": "ge"
+    },
+    {
+      "id": "if_not",
+      "covers": "V06",
+      "title": "not 取反",
+      "template": "{% if not ok %}no{% endif %}",
+      "data": {
+        "ok": false
+      },
+      "expect": "no"
+    },
+    {
+      "id": "for_basic",
+      "covers": "V07",
+      "title": "基本循环",
+      "template": "{% for i in xs %}{{ i }}{% endfor %}",
+      "data": {
+        "xs": [
+          1,
+          2,
+          3
+        ]
+      },
+      "expect": "123"
+    },
+    {
+      "id": "for_loop_meta",
+      "covers": "V07",
+      "title": "loop 元数据",
+      "template": "{% for i in xs %}{{ loop.index }}/{{ loop.index0 }}/{{ loop.first }}/{{ loop.last }};{% endfor %}",
+      "data": {
+        "xs": [
+          "a",
+          "b"
+        ]
+      },
+      "expect": "1/0/True/False;2/1/False/True;"
+    },
+    {
+      "id": "for_empty_else",
+      "covers": "V08",
+      "title": "空循环走 else",
+      "template": "{% for i in xs %}{{ i }}{% else %}empty{% endfor %}",
+      "data": {
+        "xs": []
+      },
+      "expect": "empty"
+    },
+    {
+      "id": "for_nested",
+      "covers": "V09",
+      "title": "嵌套循环+条件",
+      "template": "{% for o in orders %}{{o['name']}}:{% for p in o['items'] %}{{p}}{% if not loop.last %},{% endif %}{% endfor %};{% endfor %}",
+      "data": {
+        "orders": [
+          {
+            "name": "A",
+            "items": [
+              "x",
+              "y"
+            ]
+          },
+          {
+            "name": "B",
+            "items": [
+              "z"
+            ]
+          }
+        ]
+      },
+      "expect": "A:x,y;B:z;"
+    },
+    {
+      "id": "whitespace_control",
+      "covers": "V12",
+      "title": "空白控制",
+      "template": "A   {%- if true -%}   B   {%- endif -%}   C",
+      "data": {},
+      "expect": "ABC"
+    },
+    {
+      "id": "filter_upper",
+      "covers": "V13",
+      "title": "upper",
+      "template": "{{ s|upper }}",
+      "data": {
+        "s": "hello"
+      },
+      "expect": "HELLO"
+    },
+    {
+      "id": "filter_lower",
+      "covers": "V13",
+      "title": "lower",
+      "template": "{{ s|lower }}",
+      "data": {
+        "s": "HELLO"
+      },
+      "expect": "hello"
+    },
+    {
+      "id": "filter_default",
+      "covers": "V14",
+      "title": "default 仅 undefined",
+      "template": "{{ a|default('X') }}|{{ b|default('X') }}",
+      "data": {},
+      "expect": "X|X"
+    },
+    {
+      "id": "filter_default_bool",
+      "covers": "V14",
+      "title": "default(true) 覆盖 false",
+      "template": "{{ a|default('X', true) }}",
+      "data": {
+        "a": false
+      },
+      "expect": "X"
+    },
+    {
+      "id": "filter_join",
+      "covers": "V15",
+      "title": "join 拼接",
+      "template": "{{ xs|join(', ') }}",
+      "data": {
+        "xs": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expect": "a, b, c"
+    },
+    {
+      "id": "filter_escape",
+      "covers": "V16",
+      "title": "escape 与 autoescape 同表",
+      "template": "{{ s|escape }}",
+      "data": {
+        "s": "<b>"
+      },
+      "expect": "&lt;b&gt;"
+    },
+    {
+      "id": "filter_noauto",
+      "covers": "V03",
+      "title": "autoescape 关闭时原样",
+      "template": "{{ s }}",
+      "data": {
+        "s": "<b>"
+      },
+      "expect": "<b>",
+      "env": "no_autoescape"
+    },
+    {
+      "id": "deterministic",
+      "covers": "V17",
+      "title": "确定性输出（跑两遍）",
+      "template": "{% for k in xs %}{{k}}{% endfor %}",
+      "data": {
+        "xs": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "expect": "abc",
+      "deterministic": true
+    },
+    {
+      "id": "include_basic",
+      "covers": "V10",
+      "title": "include 局部模板",
+      "template": "{% include 'header.html' %}<p>{{ body }}</p>",
+      "data": {
+        "title": "T",
+        "body": "B"
+      },
+      "expect": "<h1>T</h1><p>B</p>",
+      "templates": {
+        "header.html": "<h1>{{ title }}</h1>",
+        "base.html": "<html>{% block content %}默认{% endblock %}</html>"
+      }
+    },
+    {
+      "id": "extends_block",
+      "covers": "V11",
+      "title": "extends 覆盖 block",
+      "template": "{% extends 'base.html' %}{% block content %}子内容{% endblock %}",
+      "data": {},
+      "expect": "<html>子内容</html>",
+      "templates": {
+        "header.html": "<h1>{{ title }}</h1>",
+        "base.html": "<html>{% block content %}默认{% endblock %}</html>"
+      }
+    },
+    {
+      "id": "extends_default",
+      "covers": "V11",
+      "title": "extends 保留父默认 block",
+      "template": "{% extends 'base.html' %}",
+      "data": {},
+      "expect": "<html>默认</html>",
+      "templates": {
+        "header.html": "<h1>{{ title }}</h1>",
+        "base.html": "<html>{% block content %}默认{% endblock %}</html>"
+      }
+    }
+  ]
+}
