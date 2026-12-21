@@ -364,6 +364,96 @@
         "header.html": "<h1>{{ title }}</h1>",
         "base.html": "<html>{% block content %}默认{% endblock %}</html>"
       }
+    },
+    {
+      "id": "filter_wordcount",
+      "covers": "V19",
+      "title": "词数统计",
+      "template": "{{ s|wordcount }}",
+      "data": {
+        "s": "hello   world\nfoo"
+      },
+      "expect": "3"
+    },
+    {
+      "id": "filter_wordcount_empty",
+      "covers": "V19",
+      "title": "空串词数为零",
+      "template": "{{ s|wordcount }}",
+      "data": {
+        "s": ""
+      },
+      "expect": "0"
+    },
+    {
+      "id": "filter_striptags",
+      "covers": "V20",
+      "title": "去 HTML 标签",
+      "template": "{{ s|striptags }}",
+      "data": {
+        "s": "<p>Hello <b>world</b></p>"
+      },
+      "expect": "Hello world"
+    },
+    {
+      "id": "filter_striptags_entity",
+      "covers": "V20",
+      "title": "去标签但保留实体（不二次转义）",
+      "template": "{{ s|striptags }}",
+      "data": {
+        "s": "A &amp; B"
+      },
+      "expect": "A &amp; B"
+    },
+    {
+      "id": "filter_replace",
+      "covers": "V21",
+      "title": "全局字符串替换",
+      "template": "{{ s|replace('a', 'X') }}",
+      "data": {
+        "s": "banana"
+      },
+      "expect": "bXnXnX"
+    },
+    {
+      "id": "filter_replace_miss",
+      "covers": "V21",
+      "title": "无匹配原样返回",
+      "template": "{{ s|replace('x', 'Y') }}",
+      "data": {
+        "s": "abc"
+      },
+      "expect": "abc"
+    },
+    {
+      "id": "filter_title",
+      "covers": "V22",
+      "title": "标题化（每词首字母大写）",
+      "template": "{{ s|title }}",
+      "data": {
+        "s": "hello world"
+      },
+      "expect": "Hello World"
+    },
+    {
+      "id": "filter_capitalize",
+      "covers": "V23",
+      "title": "首字母大写其余小写",
+      "template": "{{ s|capitalize }}",
+      "data": {
+        "s": "hELLO WORLD"
+      },
+      "expect": "Hello world"
+    },
+    {
+      "id": "filter_trim",
+      "covers": "V24",
+      "title": "去首尾空白",
+      "template": "[{{ s|trim }}]",
+      "data": {
+        "s": "\t hi \n"
+      },
+      "expect": "[hi]"
     }
   ]
 }

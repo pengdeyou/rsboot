@@ -464,9 +464,69 @@ impl<'a> VContext<'a> {
                     Ok(Value::String(plain(&v)))
                 }
             }
+            "wordcount" => {
+                let s = plain(&v);
+                let n = s.split_whitespace().count();
+                Ok(Value::Number(n.into()))
+            }
+            "striptags" => {
+                // 去 <...> 标签，返回安全串（内部实体不二次转义）
+                let s = plain(&v);
+                let mut out = String::new();
+                let mut in_tag = false;
+                for c in s.chars() {
+                    if c == '<' { in_tag = true; }
+                    else if c == '>' { in_tag = false; }
+                    else if !in_tag { out.push(c); }
+                }
+                Ok(safe_value(&out))
+            }
+            "replace" => {
+                let s = plain(&v);
+                if args.len() >= 2 {
+                    let old = plain(&self.eval_expr(&args[0])?);
+                    let new = plain(&self.eval_expr(&args[1])?);
+                    Ok(Value::String(s.replace(&old, &new)))
+                } else {
+                    Ok(Value::String(s))
+                }
+            }
+            "title" => Ok(Value::String(jinja_title(&plain(&v)))),
+            "capitalize" => {
+                let s = plain(&v);
+                let mut it = s.chars();
+                match it.next() {
+                    None => Ok(Value::String(String::new())),
+                    Some(first) => {
+                        let mut out: String = first.to_uppercase().collect();
+                        out.extend(it.flat_map(|c| c.to_lowercase()));
+                        Ok(Value::String(out))
+                    }
+                }
+            }
+            "trim" => Ok(Value::String(plain(&v).trim().to_string())),
             _ => Ok(v),
         }
     }
+}
+
+// Jinja title: 每词首字母大写其余小写；apostrophe/underscore 不算词边界
+fn jinja_title(s: &str) -> String {
+    let mut out = String::new();
+    let mut new_word = true;
+    for c in s.chars() {
+        if c.is_alphanumeric() {
+            if new_word { out.extend(c.to_uppercase()); }
+            else { out.extend(c.to_lowercase()); }
+            new_word = false;
+        } else if c == '\'' || c == '_' {
+            out.push(c); // 不重置 new_word
+        } else {
+            out.push(c);
+            new_word = true;
+        }
+    }
+    out
 }
 
 // UNDEF 用 Value::Null 承载，但要区分「显式 null」与「未定义」——
