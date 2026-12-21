@@ -1,0 +1,11 @@
+[package]
+name = "rsboot-server"
+version = "0.1.0-alpha.4"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT OR Apache-2.0"
+description = "Server runtime for rsboot: bind app, drain, graceful shutdown, reverse-order stop hooks."
+repository = "https://github.com/pengdeyou/rsboot"
+
+[dependencies]
+rsboot = { path = "../.." }

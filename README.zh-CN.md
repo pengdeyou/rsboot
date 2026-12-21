@@ -14,7 +14,7 @@
 
 [English](README.md) · [中文](README.zh-CN.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [العربية](README.ar.md) · [Русский](README.ru.md)
 
-**状态：alpha（`0.1.0-alpha.1`）。** 核心链路——HTTP、路由、提取器、统一响应体、统一异常、OpenAPI、模块生命周期、优雅下线、协程调度、数据库 socket——已实现并有测试覆盖。WebSocket（RFC 6455）以两个扩展 crate 落地，JSON-RPC 2.0 尚未建设。见文末「已知限制」。
+**状态：alpha（`0.1.0-alpha.4`）。** 核心链路——HTTP、路由、提取器、统一响应体、统一异常、OpenAPI、模块生命周期、优雅下线、协程调度、数据库 socket——已实现并有测试覆盖。WebSocket（RFC 6455）以两个扩展 crate 落地，JSON-RPC 2.0 尚未建设。见文末「已知限制」。
 
 `rsboot` 是应用框架，[rsbatis](https://github.com/pengdeyou/rsbatis) 是 ORM。两者独立 crate、独立仓库、独立版本。
 
@@ -261,6 +261,8 @@ ApiError::upstream("第三方超时")       // 等价于 code = 5001
 | `rsboot-ws` | WebSocket：RFC 6455 握手 + 帧编解码（掩码、分片、ping/pong、关闭），基于核心的升级通道 | 无 |
 | `rsboot-wss` | WebSocket 服务端层：房间、广播、慢消费者淘汰、在线统计，基于 `rsboot-ws` | 无 |
 | `rsboot-claw` | 爬虫：per-host frontier + 去重 + 深度、RFC 9309 robots、零依赖 HTML 扫描、带 keep-alive 的 HTTP/1.1 客户端 | 无 |
+| `rsboot-cloud` | **微服务内核**：注册发现 / 均衡（轮询·随机·加权·最少连接·一致性哈希）/ 灰度 / 染色 / 韧性（限流·隔离舱·重试）/ protobuf 零依赖编解码 / etcd v3 原生 gRPC | `serde`、`serde_json` |
+| `rsboot-server` | **服务器运行时**：启动钩子 → 就绪 → 阻塞运行 → 排水（readyz 变 false）→ 停止钩子逆序，薄壳包在核心 `Server` 之上 | 无 |
 
 ```rust,ignore
 use rsboot_ops as ops;
@@ -436,6 +438,40 @@ let r = Router::new().get("/orders", {
 `|escape` 的代价是 XSS，忘记 `|raw` 只是看到一个 `&lt;div&gt;`；`|json`
 会把 `< > & '` 转成 `\uXXXX`，这样塞进 `<script>` 或 `data-*` 都不会提前
 闭合标签。`include` 有 32 层上限，环形 include 报明确的错，而不是把 worker 栈打爆。
+
+## 微服务分层（对齐 gboot 家族）
+
+家族里各语言的微服务能力分层一致，Rust 侧用同一 workspace 的两个子 crate 落地：
+
+| 层 | Go（gboot） | Rust（rsboot） | 职责 |
+| --- | --- | --- | --- |
+| 框架核心 | `gboot-core` | `rsboot`（根 crate） | 路由 / 绑定 / 校验 / 单服务调用 / HTTP 运行时 |
+| 微服务内核 | `gboot-cloud` | `rsboot-cloud` | 注册发现 / 均衡 / 灰度 / 染色 / 韧性 / protobuf / etcd gRPC |
+| 服务器运行时 | `gboot-server` | `rsboot-server` | 启动钩子 / 就绪 / 排水 / 优雅退出 |
+
+`rsboot-cloud` 的边界：**核心包不碰网络** —— 连接池 / 熔断 / 单服务重试在核心
+`rsboot::service` 里，cloud 只做**多实例编排**（按服务名挑实例）。protobuf 编解码
+与 etcd v3 客户端都是零依赖自研（不引 prost / tonic / etcd-client），字节与
+gboot-cloud 的 `ProtoCodec` / etcd 消息完全兼容。
+
+```rust,ignore
+use rsboot_cloud::{micro, Instance, MemoryRegistry, Registry};
+use std::sync::Arc;
+
+let reg = Arc::new(MemoryRegistry::new());
+reg.register(Instance::of("user", "127.0.0.1", 8080));
+let cloud = micro(reg);
+assert!(cloud.pick("user").is_some());   // 按服务名挑实例
+```
+
+etcd 走原生 gRPC（h2c + 手写帧 + protobuf schema），直连内网 etcd 不引任何 gRPC 库：
+
+```rust,ignore
+use rsboot_cloud::{EtcdClient, EtcdRegistry};
+
+let client = EtcdClient::connect("127.0.0.1", 2379);
+let registry = EtcdRegistry::new(client);   // 实现同一个 Registry trait
+```
 
 ## 源码文件命名
 

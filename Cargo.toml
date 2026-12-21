@@ -1,6 +1,6 @@
 [package]
 name = "rsboot"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 edition = "2021"
 rust-version = "1.80"
 description = "A FastAPI-style application framework for rsbatis: declarative routes, typed path/query/body extraction, automatic OpenAPI docs and Swagger UI. Self-hosted HTTP/1.1 stack (no axum/hyper)."
@@ -57,6 +57,8 @@ members = [
     "crates/rsboot-ws",
     "crates/rsboot-wss",
     "crates/rsboot-claw",
+    "crates/rsboot-cloud",
+    "crates/rsboot-server",
 ]
 # 压测用的对照程序各有自己的 Cargo.toml（要引 axum / actix），
 # 它们不是 workspace 成员：`cargo test --workspace` 不该被网络拉依赖拖住。

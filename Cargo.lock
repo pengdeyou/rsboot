@@ -719,7 +719,7 @@ dependencies = [
 
 [[package]]
 name = "rsboot"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "rsbatis",
  "rsboot-macros",
@@ -737,6 +737,15 @@ name = "rsboot-claw"
 version = "0.1.0-alpha.3"
 dependencies = [
  "rsboot",
+]
+
+[[package]]
+name = "rsboot-cloud"
+version = "0.1.0-alpha.4"
+dependencies = [
+ "rsboot",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -770,6 +779,13 @@ version = "0.1.0-alpha.3"
 dependencies = [
  "rsboot",
  "serde_json",
+]
+
+[[package]]
+name = "rsboot-server"
+version = "0.1.0-alpha.4"
+dependencies = [
+ "rsboot",
 ]
 
 [[package]]
