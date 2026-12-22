@@ -62,6 +62,7 @@ members = [
     "crates/rsboot-auth",
     "crates/rsboot-oss",
     "crates/rsboot-sms",
+    "crates/rsboot-tenant",
     "crates/rsboot-server",
 ]
 # 压测用的对照程序各有自己的 Cargo.toml（要引 axum / actix），

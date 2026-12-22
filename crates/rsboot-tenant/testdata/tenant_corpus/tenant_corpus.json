@@ -1,0 +1,553 @@
+{
+  "version": "1.0",
+  "name": "家族多租户与数据权限语料",
+  "description": "同一输入 → 同一租户 ID / 同一 SQL 条件 / 同一错误码。语义基准：家族规范 TENANT-BEHAVIOR.md 的 N01~N20 与 R01~R08。",
+  "semantics": "tenant-v1",
+  "resolve_cases": [
+    {
+      "id": "n02_explicit_wins",
+      "covers": "N02",
+      "explicit": "t9",
+      "header": "t1",
+      "query": "t2",
+      "claim": "t3",
+      "expect_tenant": "t9"
+    },
+    {
+      "id": "n02_header_next",
+      "covers": "N02",
+      "explicit": "",
+      "header": "t1",
+      "query": "t2",
+      "claim": "t3",
+      "expect_tenant": "t1"
+    },
+    {
+      "id": "n02_query_next",
+      "covers": "N02",
+      "explicit": "",
+      "header": "",
+      "query": "t2",
+      "claim": "t3",
+      "expect_tenant": "t2"
+    },
+    {
+      "id": "n02_claim_last",
+      "covers": "N02",
+      "explicit": "",
+      "header": "",
+      "query": "",
+      "claim": "t3",
+      "expect_tenant": "t3"
+    },
+    {
+      "id": "n02_default_fallback",
+      "covers": "N02",
+      "explicit": "",
+      "header": "",
+      "query": "",
+      "claim": "",
+      "expect_tenant": "default"
+    },
+    {
+      "id": "n02_explicit_empty_not_counted",
+      "covers": "N02",
+      "explicit": "",
+      "header": "t1",
+      "query": "",
+      "claim": "",
+      "expect_tenant": "t1"
+    },
+    {
+      "id": "n02_header_case_insensitive",
+      "covers": "N02",
+      "explicit": "",
+      "header": "T1",
+      "query": "",
+      "claim": "",
+      "expect_tenant": "T1"
+    }
+  ],
+  "valid_cases": [
+    {
+      "id": "n03_simple",
+      "covers": "N03",
+      "tenant_id": "t1",
+      "expect_valid": true
+    },
+    {
+      "id": "n03_with_dash",
+      "covers": "N03",
+      "tenant_id": "t-1_2",
+      "expect_valid": true
+    },
+    {
+      "id": "n03_empty",
+      "covers": "N03,N18",
+      "tenant_id": "",
+      "expect_valid": false
+    },
+    {
+      "id": "n03_space",
+      "covers": "N03,N18",
+      "tenant_id": "t 1",
+      "expect_valid": false
+    },
+    {
+      "id": "n03_path_traversal",
+      "covers": "N03,N18",
+      "tenant_id": "../etc",
+      "expect_valid": false
+    },
+    {
+      "id": "n03_chinese",
+      "covers": "N03,N18",
+      "tenant_id": "租户",
+      "expect_valid": false
+    },
+    {
+      "id": "n03_too_long",
+      "covers": "N03,N18",
+      "tenant_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expect_valid": false
+    },
+    {
+      "id": "n03_exactly_64",
+      "covers": "N03",
+      "tenant_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expect_valid": true
+    }
+  ],
+  "isolate_cases": [
+    {
+      "id": "n04_basic",
+      "covers": "N04",
+      "sql": "select * from tb_user where id = 1",
+      "tenant_id": "t1",
+      "column": "tenant_id",
+      "excluded": [],
+      "expect_sql": "select * from tb_user where id = 1 and tenant_id = 't1'"
+    },
+    {
+      "id": "n04_no_where",
+      "covers": "N04,N16",
+      "sql": "select * from tb_user",
+      "tenant_id": "t1",
+      "column": "tenant_id",
+      "excluded": [],
+      "expect_sql": "select * from tb_user where tenant_id = 't1'"
+    },
+    {
+      "id": "n04_custom_column",
+      "covers": "N04",
+      "sql": "select * from tb_user where id = 1",
+      "tenant_id": "t1",
+      "column": "org_id",
+      "excluded": [],
+      "expect_sql": "select * from tb_user where id = 1 and org_id = 't1'"
+    },
+    {
+      "id": "n04_idempotent",
+      "covers": "N04",
+      "sql": "select * from tb_user where tenant_id = 't1'",
+      "tenant_id": "t1",
+      "column": "tenant_id",
+      "excluded": [],
+      "expect_sql": "select * from tb_user where tenant_id = 't1'"
+    },
+    {
+      "id": "n04_excluded_table",
+      "covers": "N04,N06",
+      "sql": "select * from tb_dict where id = 1",
+      "tenant_id": "t1",
+      "column": "tenant_id",
+      "excluded": ["tb_dict"],
+      "expect_sql": "select * from tb_dict where id = 1"
+    },
+    {
+      "id": "n04_excluded_exact_match_only",
+      "covers": "N04,N06",
+      "sql": "select * from tb_dict_item where id = 1",
+      "tenant_id": "t1",
+      "column": "tenant_id",
+      "excluded": ["tb_dict"],
+      "expect_sql": "select * from tb_dict_item where id = 1 and tenant_id = 't1'"
+    },
+    {
+      "id": "n04_default_tenant_still_injected",
+      "covers": "N04,N15",
+      "sql": "select * from tb_user where id = 1",
+      "tenant_id": "default",
+      "column": "tenant_id",
+      "excluded": [],
+      "expect_sql": "select * from tb_user where id = 1 and tenant_id = 'default'"
+    },
+    {
+      "id": "n16_union_not_rewritten",
+      "covers": "N04,N16",
+      "sql": "select a from x union select b from y",
+      "tenant_id": "t1",
+      "column": "tenant_id",
+      "excluded": [],
+      "expect_sql": "select a from x union select b from y"
+    },
+    {
+      "id": "n16_group_by_not_rewritten",
+      "covers": "N04,N16",
+      "sql": "select dept_id, count(*) from tb_user group by dept_id",
+      "tenant_id": "t1",
+      "column": "tenant_id",
+      "excluded": [],
+      "expect_sql": "select dept_id, count(*) from tb_user group by dept_id"
+    },
+    {
+      "id": "n05_ignore_marker",
+      "covers": "N05,N20",
+      "sql": "select * from tb_user where id = 1",
+      "tenant_id": "t1",
+      "column": "tenant_id",
+      "excluded": [],
+      "ignore": true,
+      "expect_sql": "select * from tb_user where id = 1"
+    },
+    {
+      "id": "n20_ignore_wins_over_exclusion",
+      "covers": "N05,N20",
+      "sql": "select * from tb_user where id = 1",
+      "tenant_id": "t1",
+      "column": "tenant_id",
+      "excluded": ["tb_user"],
+      "ignore": true,
+      "expect_sql": "select * from tb_user where id = 1"
+    },
+    {
+      "id": "n16_non_select_not_rewritten",
+      "covers": "N04,N16",
+      "sql": "update tb_user set name = 'x' where id = 1",
+      "tenant_id": "t1",
+      "column": "tenant_id",
+      "excluded": [],
+      "expect_sql": "update tb_user set name = 'x' where id = 1"
+    }
+  ],
+  "scope_cases": [
+    {
+      "id": "n07_all",
+      "covers": "N07,N08",
+      "scope_type": 1,
+      "scope_code": "ALL",
+      "user_id": "u1",
+      "dept_ids": ["d1"],
+      "column": "create_dept",
+      "expect_condition": ""
+    },
+    {
+      "id": "n07_own",
+      "covers": "N07,N08",
+      "scope_type": 2,
+      "scope_code": "OWN",
+      "user_id": "u1",
+      "dept_ids": ["d1"],
+      "column": "create_dept",
+      "expect_condition": " AND create_dept = 'u1'"
+    },
+    {
+      "id": "n07_own_dept",
+      "covers": "N07,N08",
+      "scope_type": 3,
+      "scope_code": "OWN_DEPT",
+      "user_id": "u1",
+      "dept_ids": ["d1", "d2"],
+      "column": "create_dept",
+      "expect_condition": " AND create_dept IN ('d1', 'd2')"
+    },
+    {
+      "id": "n07_own_dept_child",
+      "covers": "N07,N08",
+      "scope_type": 4,
+      "scope_code": "OWN_DEPT_CHILD",
+      "user_id": "u1",
+      "dept_ids": ["d1", "d2"],
+      "column": "create_dept",
+      "expect_condition": " AND create_dept IN ('d1', 'd2')"
+    },
+    {
+      "id": "n07_custom",
+      "covers": "N07,N08,N11",
+      "scope_type": 5,
+      "scope_code": "CUSTOM",
+      "user_id": "u1",
+      "dept_ids": ["d1", "d2"],
+      "scope_value": "d1,d2",
+      "column": "create_dept",
+      "expect_condition": " AND create_dept IN ('d1', 'd2')"
+    },
+    {
+      "id": "n07_unknown_int_falls_back_all",
+      "covers": "N07,N08,N18",
+      "scope_type": 99,
+      "scope_code": "",
+      "user_id": "u1",
+      "dept_ids": ["d1"],
+      "column": "create_dept",
+      "expect_condition": ""
+    },
+    {
+      "id": "n08_own_empty_user",
+      "covers": "N08",
+      "scope_type": 2,
+      "scope_code": "OWN",
+      "user_id": "",
+      "dept_ids": ["d1"],
+      "column": "create_dept",
+      "expect_condition": ""
+    },
+    {
+      "id": "n08_empty_dept_list",
+      "covers": "N08,N11",
+      "scope_type": 3,
+      "scope_code": "OWN_DEPT",
+      "user_id": "u1",
+      "dept_ids": [],
+      "column": "create_dept",
+      "expect_condition": ""
+    },
+    {
+      "id": "n08_custom_column",
+      "covers": "N08,N09",
+      "scope_type": 3,
+      "scope_code": "OWN_DEPT",
+      "user_id": "u1",
+      "dept_ids": ["d1"],
+      "column": "owner_dept",
+      "expect_condition": " AND owner_dept IN ('d1')"
+    }
+  ],
+  "custom_cases": [
+    {
+      "id": "n11_basic",
+      "covers": "N11",
+      "scope_value": "d1,d2,d3",
+      "expect_values": ["d1", "d2", "d3"]
+    },
+    {
+      "id": "n11_empty",
+      "covers": "N11",
+      "scope_value": "",
+      "expect_values": []
+    },
+    {
+      "id": "n11_spaces_trimmed",
+      "covers": "N11",
+      "scope_value": " d1 , d2 ",
+      "expect_values": ["d1", "d2"]
+    },
+    {
+      "id": "n11_empty_segments_skipped",
+      "covers": "N11",
+      "scope_value": "d1,,d2",
+      "expect_values": ["d1", "d2"]
+    },
+    {
+      "id": "n11_duplicates_kept_first_order",
+      "covers": "N11",
+      "scope_value": "d2,d1,d2",
+      "expect_values": ["d2", "d1"]
+    }
+  ],
+  "dept_cases": [
+    {
+      "id": "n10_self_matches",
+      "covers": "N10",
+      "ancestors": "1,2,3",
+      "dept_id": "3",
+      "expect_in_child": true
+    },
+    {
+      "id": "n10_ancestor_matches",
+      "covers": "N10",
+      "ancestors": "1,2,3",
+      "dept_id": "2",
+      "expect_in_child": true
+    },
+    {
+      "id": "n10_root_matches",
+      "covers": "N10",
+      "ancestors": "1,2,3",
+      "dept_id": "1",
+      "expect_in_child": true
+    },
+    {
+      "id": "n10_segment_exact",
+      "covers": "N10",
+      "ancestors": "1,2,3",
+      "dept_id": "11",
+      "expect_in_child": false
+    },
+    {
+      "id": "n10_not_in_tree",
+      "covers": "N10",
+      "ancestors": "1,2,3",
+      "dept_id": "9",
+      "expect_in_child": false
+    },
+    {
+      "id": "n10_empty_ancestors",
+      "covers": "N10",
+      "ancestors": "",
+      "dept_id": "9",
+      "expect_in_child": false
+    }
+  ],
+  "route_cases": [
+    {
+      "id": "n12_dedicated",
+      "covers": "N12,R01",
+      "tenant_id": "t1",
+      "has_datasource": true,
+      "expect_route": "t1",
+      "expect_load_count": 1
+    },
+    {
+      "id": "n12_fallback_master",
+      "covers": "N12,N15,R01",
+      "tenant_id": "t1",
+      "has_datasource": false,
+      "expect_route": "master",
+      "expect_load_count": 1
+    },
+    {
+      "id": "r01_loaded_once",
+      "covers": "R01,R03",
+      "tenant_id": "t1",
+      "has_datasource": true,
+      "expect_route": "t1",
+      "expect_load_count": 1,
+      "expect_existence_query_count": 1
+    }
+  ],
+  "key_cases": [
+    {
+      "id": "r02_config_key",
+      "covers": "R02",
+      "tenant_id": "t1",
+      "expect_key": "tenant:id:t1"
+    },
+    {
+      "id": "r02_exist_key",
+      "covers": "R02,R03",
+      "tenant_id": "t1",
+      "expect_key": "tenant:exist:t1"
+    }
+  ],
+  "switch_cases": [
+    {
+      "id": "n13_nested_restore",
+      "covers": "N13",
+      "actions": ["switch:t2", "switch:t3", "pop", "pop"],
+      "expect_current": "t1"
+    },
+    {
+      "id": "n13_single_pop",
+      "covers": "N13",
+      "actions": ["switch:t2", "pop"],
+      "expect_current": "t1"
+    },
+    {
+      "id": "n13_invalid_switch",
+      "covers": "N13,N18",
+      "actions": ["switch:"],
+      "expect_current": "t1",
+      "expect_code": "INVALID_SWITCH"
+    }
+  ],
+  "combined_cases": [
+    {
+      "id": "n17_tenant_then_scope",
+      "covers": "N17",
+      "sql": "select * from tb_user where id = 1",
+      "tenant_id": "t1",
+      "column": "tenant_id",
+      "scope_type": 3,
+      "scope_column": "create_dept",
+      "dept_ids": ["d1"],
+      "excluded": [],
+      "expect_sql": "select * from tb_user where id = 1 and tenant_id = 't1' and create_dept IN ('d1')"
+    },
+    {
+      "id": "n17_all_scope_keeps_tenant",
+      "covers": "N17",
+      "sql": "select * from tb_user where id = 1",
+      "tenant_id": "t1",
+      "column": "tenant_id",
+      "scope_type": 1,
+      "scope_column": "create_dept",
+      "dept_ids": ["d1"],
+      "excluded": [],
+      "expect_sql": "select * from tb_user where id = 1 and tenant_id = 't1'"
+    },
+    {
+      "id": "n17_both_none",
+      "covers": "N17",
+      "sql": "select * from tb_user where id = 1",
+      "tenant_id": "t1",
+      "column": "tenant_id",
+      "scope_type": 1,
+      "scope_column": "create_dept",
+      "dept_ids": [],
+      "excluded": ["tb_user"],
+      "expect_sql": "select * from tb_user where id = 1"
+    }
+  ],
+  "context_cases": [
+    {
+      "id": "n14_child_inherits",
+      "covers": "N14",
+      "parent_tenant": "t1",
+      "expect_child_tenant": "t1"
+    },
+    {
+      "id": "n14_child_overridden",
+      "covers": "N14",
+      "parent_tenant": "t1",
+      "child_set": "t2",
+      "expect_child_tenant": "t2"
+    },
+    {
+      "id": "n14_pool_reuse_requires_clear",
+      "covers": "N14",
+      "parent_tenant": "t1",
+      "clear_before_child": true,
+      "expect_child_tenant": ""
+    }
+  ],
+  "defaults_case": {
+    "covers": "N01,N02,N07,N08,N09,N18,N19",
+    "title": "抽象接口与默认值",
+    "expect_methods": ["resolve", "isolate", "scope", "switch"],
+    "default_tenant": "default",
+    "tenant_column": "tenant_id",
+    "scope_column": "create_dept",
+    "tenant_header": "X-Tenant-Id",
+    "tenant_query": "tenantId",
+    "master_route": "master",
+    "expect_scope_types": {
+      "ALL": 1,
+      "OWN": 2,
+      "OWN_DEPT": 3,
+      "OWN_DEPT_CHILD": 4,
+      "CUSTOM": 5
+    }
+  },
+  "code_set_case": {
+    "covers": "N18",
+    "title": "统一错误码集合",
+    "expect_codes": [
+      "OK",
+      "INVALID_TENANT_ID",
+      "TENANT_NOT_FOUND",
+      "DATASOURCE_UNAVAILABLE",
+      "INVALID_SWITCH"
+    ]
+  }
+}

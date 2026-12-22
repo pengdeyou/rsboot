@@ -1,0 +1,13 @@
+[package]
+name = "rsboot-tenant"
+version = "0.1.0-alpha.1"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT OR Apache-2.0"
+description = "The tenant unified abstraction for rsboot: tenant resolution, row-level isolation, five data-scope levels, dynamic datasource routing."
+repository = "https://github.com/pengdeyou/rsboot"
+
+# 核心实现**零依赖** ✓ —— 只有字符串处理 ✓
+
+[dev-dependencies]
+serde_json = "1"

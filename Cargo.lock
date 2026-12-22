@@ -924,6 +924,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsboot-tenant"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "rsboot-view"
 version = "0.1.0"
 dependencies = [
