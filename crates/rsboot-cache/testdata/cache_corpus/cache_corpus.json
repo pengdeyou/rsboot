@@ -1,0 +1,327 @@
+{
+  "version": "1.0",
+  "name": "家族缓存语料",
+  "description": "同一输入 → 同一键 / 同一命中判定 / 同一统计。语义基准：家族规范 CACHE-BEHAVIOR.md 的 C01~C20。",
+  "semantics": "cache-v1",
+  "cache_name_cases": [
+    {
+      "id": "c02_valid",
+      "covers": "C02",
+      "cache_name": "j:biz",
+      "expect_valid": true
+    },
+    {
+      "id": "c02_valid_nested",
+      "covers": "C02",
+      "cache_name": "j:bid:plan",
+      "expect_valid": true
+    },
+    {
+      "id": "c02_default_cache",
+      "covers": "C02",
+      "cache_name": "default:cache",
+      "expect_valid": true
+    },
+    {
+      "id": "c02_no_colon",
+      "covers": "C02,C15",
+      "cache_name": "biz",
+      "expect_valid": false
+    },
+    {
+      "id": "c02_empty",
+      "covers": "C02,C15",
+      "cache_name": "",
+      "expect_valid": false
+    },
+    {
+      "id": "c02_space",
+      "covers": "C02,C15",
+      "cache_name": "j: biz",
+      "expect_valid": false
+    },
+    {
+      "id": "c02_chinese",
+      "covers": "C02,C15",
+      "cache_name": "j:业务",
+      "expect_valid": false
+    },
+    {
+      "id": "c02_too_long",
+      "covers": "C02,C15",
+      "cache_name": "j:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expect_valid": false
+    }
+  ],
+  "tenant_name_cases": [
+    {
+      "id": "c03_with_tenant",
+      "covers": "C03",
+      "cache_name": "j:biz",
+      "tenant_id": "t1",
+      "expect_name": "t1:j:biz"
+    },
+    {
+      "id": "c03_no_tenant",
+      "covers": "C03",
+      "cache_name": "j:biz",
+      "tenant_id": "",
+      "expect_name": "j:biz"
+    },
+    {
+      "id": "c03_no_leading_colon",
+      "covers": "C03",
+      "cache_name": "j:biz",
+      "tenant_id": "",
+      "expect_name": "j:biz"
+    }
+  ],
+  "key_cases": [
+    {
+      "id": "c04_with_prefix",
+      "covers": "C04",
+      "key_prefix": "user",
+      "key": "u1",
+      "expect_key": "user:u1"
+    },
+    {
+      "id": "c04_no_prefix",
+      "covers": "C04",
+      "key_prefix": "",
+      "key": "u1",
+      "expect_key": "u1"
+    },
+    {
+      "id": "c04_trimmed",
+      "covers": "C04",
+      "key_prefix": "user",
+      "key": "  u1  ",
+      "expect_key": "user:u1"
+    },
+    {
+      "id": "c04_empty_key",
+      "covers": "C04,C15",
+      "key_prefix": "user",
+      "key": "   ",
+      "expect_valid": false
+    },
+    {
+      "id": "c04_long_key",
+      "covers": "C04,C15",
+      "key_prefix": "",
+      "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "expect_valid": false
+    }
+  ],
+  "ttl_cases": [
+    {
+      "id": "c05_zero_never_expires",
+      "covers": "C05",
+      "ttl": 0,
+      "expect_truncated_ttl": 0
+    },
+    {
+      "id": "c05_negative_never_expires",
+      "covers": "C05",
+      "ttl": -1,
+      "expect_truncated_ttl": 0
+    },
+    {
+      "id": "c05_normal",
+      "covers": "C05",
+      "ttl": 60,
+      "expect_truncated_ttl": 60
+    },
+    {
+      "id": "c05_over_max_truncated",
+      "covers": "C05,C15",
+      "ttl": 2592001,
+      "expect_truncated_ttl": 2592000
+    },
+    {
+      "id": "c05_exactly_max",
+      "covers": "C05",
+      "ttl": 2592000,
+      "expect_truncated_ttl": 2592000
+    }
+  ],
+  "behavior_cases": [
+    {
+      "id": "c06_miss_then_hit",
+      "covers": "C06,C14",
+      "action": "put_get",
+      "expect_hit": true,
+      "expect_hits": 1,
+      "expect_misses": 0
+    },
+    {
+      "id": "c06_miss_only",
+      "covers": "C06,C14",
+      "action": "get_missing",
+      "expect_hit": false,
+      "expect_hits": 0,
+      "expect_misses": 1
+    },
+    {
+      "id": "c06_null_value_is_hit",
+      "covers": "C06,C08",
+      "action": "put_null_get",
+      "expect_hit": true,
+      "expect_value_null": true
+    },
+    {
+      "id": "c09_evict",
+      "covers": "C09",
+      "action": "put_evict_get",
+      "expect_hit": false,
+      "expect_misses": 2
+    },
+    {
+      "id": "c09_evict_missing_idempotent",
+      "covers": "C09",
+      "action": "evict_missing",
+      "expect_hit": false,
+      "expect_no_error": true
+    },
+    {
+      "id": "c10_clear",
+      "covers": "C10,C14,C18",
+      "action": "put_clear_get",
+      "expect_hit": false,
+      "expect_hits": 0,
+      "expect_misses": 1
+    },
+    {
+      "id": "c10_clear_idempotent",
+      "covers": "C10",
+      "action": "clear_twice",
+      "expect_hit": false,
+      "expect_no_error": true
+    },
+    {
+      "id": "c07_loader_called_once",
+      "covers": "C07",
+      "action": "loader_once",
+      "expect_loader_calls": 1,
+      "expect_hit": true
+    },
+    {
+      "id": "c07_loader_not_called_on_hit",
+      "covers": "C07",
+      "action": "loader_not_called_on_hit",
+      "expect_loader_calls": 0,
+      "expect_hit": true
+    },
+    {
+      "id": "c07_loader_null_cached",
+      "covers": "C07,C08",
+      "action": "loader_null",
+      "expect_loader_calls": 1,
+      "expect_hit": true,
+      "expect_value_null": true
+    },
+    {
+      "id": "c07_loader_error_not_cached",
+      "covers": "C07,C15",
+      "action": "loader_error",
+      "expect_loader_calls": 1,
+      "expect_hit": false,
+      "expect_code": "LOADER_FAILED"
+    },
+    {
+      "id": "c17_disabled",
+      "covers": "C17",
+      "action": "disabled_put_get",
+      "expect_hit": false,
+      "expect_hits": 0,
+      "expect_misses": 0
+    },
+    {
+      "id": "c20_cache_isolation",
+      "covers": "C20",
+      "action": "two_caches",
+      "expect_hit": false,
+      "expect_other_hit": true
+    },
+    {
+      "id": "c11_prefix_evict",
+      "covers": "C11",
+      "action": "prefix_evict",
+      "expect_hit": false,
+      "expect_other_hit": true
+    },
+    {
+      "id": "c11_prefix_boundary",
+      "covers": "C11",
+      "action": "prefix_boundary_evict",
+      "expect_hit": false,
+      "expect_other_hit": true
+    },
+    {
+      "id": "c12_object_roundtrip",
+      "covers": "C12",
+      "action": "object_roundtrip",
+      "expect_hit": true,
+      "expect_value_field": "v",
+      "expect_value_field_value": "v1"
+    },
+    {
+      "id": "c19_stats_have_no_value",
+      "covers": "C19",
+      "action": "stats_no_value",
+      "expect_hit": true,
+      "expect_stats_keys": ["hits", "misses", "size"]
+    },
+    {
+      "id": "c13_capacity_evicts_oldest",
+      "covers": "C13",
+      "action": "capacity_evict",
+      "expect_hit": false,
+      "expect_size": 1
+    }
+  ],
+  "stats_cases": [
+    {
+      "id": "c14_hits_only",
+      "covers": "C14",
+      "action": "hits_only",
+      "expect_hits": 2,
+      "expect_misses": 0,
+      "expect_size": 1
+    },
+    {
+      "id": "c14_mixed",
+      "covers": "C14",
+      "action": "mixed",
+      "expect_hits": 1,
+      "expect_misses": 1,
+      "expect_size": 1
+    },
+    {
+      "id": "c14_evict_keeps_stats",
+      "covers": "C14,C18",
+      "action": "evict_keeps_stats",
+      "expect_hits": 1,
+      "expect_misses": 0,
+      "expect_size": 0
+    }
+  ],
+  "defaults_case": {
+    "covers": "C01,C02,C04,C05,C13,C14,C15,C16",
+    "title": "抽象接口与默认值",
+    "expect_methods": ["get", "put", "evict", "clear", "stats"],
+    "max_ttl_seconds": 2592000,
+    "max_key_length": 512,
+    "max_cache_name_length": 128,
+    "default_cache_name": "j:biz",
+    "expect_codes": [
+      "OK",
+      "INVALID_CACHE_NAME",
+      "INVALID_KEY",
+      "INVALID_TTL",
+      "LOADER_FAILED",
+      "SERIALIZE_FAILED",
+      "UNAVAILABLE"
+    ]
+  }
+}

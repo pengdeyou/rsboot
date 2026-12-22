@@ -60,6 +60,7 @@ members = [
     "crates/rsboot-cloud",
     "crates/rsboot-grpc",
     "crates/rsboot-auth",
+    "crates/rsboot-cache",
     "crates/rsboot-oss",
     "crates/rsboot-sms",
     "crates/rsboot-tenant",
