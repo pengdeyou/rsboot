@@ -1,0 +1,11 @@
+[package]
+name = "rsboot-i18n"
+version = "0.1.0"
+edition = "2021"
+description = "Rust 家族的 国际化统一抽象：locale 解析/回退链/渲染/请求级绑定（对齐家族 I18N-BEHAVIOR 规范 U01~U20）"
+license = "Apache-2.0"
+
+[dependencies]
+
+[dev-dependencies]
+serde_json = "1"

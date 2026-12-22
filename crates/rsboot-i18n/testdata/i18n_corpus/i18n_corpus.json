@@ -1,0 +1,374 @@
+{
+  "version": "1.0",
+  "name": "家族国际化语料",
+  "description": "同一输入 → 同一 locale 判定 / 同一回退链 / 同一渲染 / 同一错误码。语义基准：家族规范 I18N-BEHAVIOR.md 的 U01~U20。",
+  "semantics": "i18n-v1",
+  "locale_cases": [
+    {
+      "id": "u01_normalize_region",
+      "covers": "U01,U02",
+      "tag": "zh-cn",
+      "expect_language": "zh",
+      "expect_region": "CN"
+    },
+    {
+      "id": "u01_normalize_language",
+      "covers": "U01,U02",
+      "tag": "ZH",
+      "expect_language": "zh",
+      "expect_region": ""
+    },
+    {
+      "id": "u02_underscore",
+      "covers": "U02",
+      "tag": "zh_CN",
+      "expect_language": "zh",
+      "expect_region": "CN"
+    },
+    {
+      "id": "u02_extra_segment",
+      "covers": "U02",
+      "tag": "zh-CN-extra",
+      "expect_language": "zh",
+      "expect_region": "CN"
+    },
+    {
+      "id": "u02_language_only",
+      "covers": "U01,U02",
+      "tag": "en",
+      "expect_language": "en",
+      "expect_region": ""
+    },
+    {
+      "id": "u01_variant_ignored",
+      "covers": "U01,U02",
+      "tag": "en-US-x-priv",
+      "expect_language": "en",
+      "expect_region": "US"
+    }
+  ],
+  "resolver_cases": [
+    {
+      "id": "u04_query_hit",
+      "covers": "U03,U04",
+      "resolver": "query",
+      "query": {"lang": "fr-CA"},
+      "expect_locale": "fr_CA"
+    },
+    {
+      "id": "u04_query_empty",
+      "covers": "U04",
+      "resolver": "query",
+      "query": {"lang": ""},
+      "expect_locale": ""
+    },
+    {
+      "id": "u05_header_hit",
+      "covers": "U05",
+      "resolver": "header",
+      "headers": {"X-Locale": "de-DE"},
+      "expect_locale": "de_DE"
+    },
+    {
+      "id": "u05_header_empty",
+      "covers": "U05",
+      "resolver": "header",
+      "headers": {"X-Locale": ""},
+      "expect_locale": ""
+    },
+    {
+      "id": "u06_cookie_hit",
+      "covers": "U06",
+      "resolver": "cookie",
+      "cookies": {"lang": "ja-JP"},
+      "expect_locale": "ja_JP"
+    },
+    {
+      "id": "u06_cookie_missing",
+      "covers": "U06",
+      "resolver": "cookie",
+      "cookies": {},
+      "expect_locale": ""
+    },
+    {
+      "id": "u03_chain_first_hit",
+      "covers": "U03",
+      "resolver": "chain",
+      "query": {"lang": "fr-CA"},
+      "headers": {"X-Locale": "de-DE"},
+      "expect_locale": "fr_CA"
+    },
+    {
+      "id": "u03_chain_fallthrough",
+      "covers": "U03",
+      "resolver": "chain",
+      "query": {},
+      "headers": {"X-Locale": "de-DE"},
+      "expect_locale": "de_DE"
+    },
+    {
+      "id": "u09_default_fallback",
+      "covers": "U09",
+      "resolver": "chain",
+      "query": {},
+      "headers": {},
+      "default_locale": "zh_CN",
+      "expect_locale": "zh_CN"
+    }
+  ],
+  "accept_language_cases": [
+    {
+      "id": "u07_default_q",
+      "covers": "U07",
+      "header": "fr-CH, fr;q=0.9, en;q=0.8",
+      "supported": ["zh_CN", "en_US"],
+      "expect_locale": "en_US"
+    },
+    {
+      "id": "u07_no_q_is_one",
+      "covers": "U07",
+      "header": "de, en;q=0.9",
+      "supported": ["zh_CN", "de_DE"],
+      "expect_locale": "de_DE"
+    },
+    {
+      "id": "u07_zero_q_dropped",
+      "covers": "U07",
+      "header": "de;q=0, en;q=0.5",
+      "supported": ["zh_CN", "de_DE", "en_US"],
+      "expect_locale": "en_US"
+    },
+    {
+      "id": "u07_invalid_q_dropped",
+      "covers": "U07",
+      "header": "de;q=abc, en;q=0.5",
+      "supported": ["zh_CN", "de_DE", "en_US"],
+      "expect_locale": "en_US"
+    },
+    {
+      "id": "u07_wildcard_first_supported",
+      "covers": "U07",
+      "header": "*",
+      "supported": ["zh_CN", "en_US"],
+      "expect_locale": "zh_CN"
+    },
+    {
+      "id": "u07_wildcard_no_supported",
+      "covers": "U07",
+      "header": "*",
+      "supported": [],
+      "expect_locale": ""
+    },
+    {
+      "id": "u07_float_q_order",
+      "covers": "U07",
+      "header": "de;q=0.85, en;q=0.9",
+      "supported": ["zh_CN", "de_DE", "en_US"],
+      "expect_locale": "en_US"
+    },
+    {
+      "id": "u07_stable_order",
+      "covers": "U07",
+      "header": "de;q=0.5, en;q=0.5",
+      "supported": ["zh_CN", "de_DE", "en_US"],
+      "expect_locale": "de_DE"
+    },
+    {
+      "id": "u08_region_ignored",
+      "covers": "U08,U18",
+      "header": "zh-TW",
+      "supported": ["zh_CN"],
+      "expect_locale": "zh_CN"
+    },
+    {
+      "id": "u08_case_insensitive",
+      "covers": "U08",
+      "header": "ZH-CN",
+      "supported": ["zh_CN"],
+      "expect_locale": "zh_CN"
+    },
+    {
+      "id": "u08_no_match",
+      "covers": "U08",
+      "header": "ko-KR",
+      "supported": ["zh_CN", "en_US"],
+      "expect_locale": ""
+    }
+  ],
+  "message_cases": [
+    {
+      "id": "u10_exact_hit",
+      "covers": "U10,U11,U16",
+      "locale": "zh_CN",
+      "messages": {"zh_CN": {"welcome": "你好"}},
+      "key": "welcome",
+      "expect": "你好",
+      "expect_has": true
+    },
+    {
+      "id": "u11_language_fallback",
+      "covers": "U11",
+      "locale": "zh_CN",
+      "messages": {"zh": {"welcome": "你好"}},
+      "key": "welcome",
+      "expect": "你好",
+      "expect_has": true
+    },
+    {
+      "id": "u11_no_cross_region",
+      "covers": "U11,U18",
+      "locale": "zh_CN",
+      "messages": {"zh_TW": {"welcome": "你好"}},
+      "key": "welcome",
+      "expect": "??welcome??",
+      "expect_has": false
+    },
+    {
+      "id": "u11_default_locale_fallback",
+      "covers": "U11",
+      "locale": "fr_FR",
+      "messages": {"zh_CN": {"welcome": "你好"}},
+      "default_locale": "zh_CN",
+      "key": "welcome",
+      "expect": "你好",
+      "expect_has": true
+    },
+    {
+      "id": "u12_missing_default_form",
+      "covers": "U12",
+      "locale": "zh_CN",
+      "messages": {},
+      "key": "welcome",
+      "expect": "??welcome??",
+      "expect_has": false
+    },
+    {
+      "id": "u12_missing_code_form",
+      "covers": "U12",
+      "locale": "zh_CN",
+      "messages": {},
+      "use_code_as_default": true,
+      "key": "welcome",
+      "expect": "welcome",
+      "expect_has": false
+    },
+    {
+      "id": "u13_indexed_placeholder",
+      "covers": "U13",
+      "locale": "en_US",
+      "messages": {"en_US": {"greet": "Hello {0}, you have {1} messages"}},
+      "key": "greet",
+      "args": ["Alice", 3],
+      "expect": "Hello Alice, you have 3 messages"
+    },
+    {
+      "id": "u13_index_out_of_range",
+      "covers": "U13",
+      "locale": "en_US",
+      "messages": {"en_US": {"greet": "Hello {0} and {1}"}},
+      "key": "greet",
+      "args": ["Alice"],
+      "expect": "Hello Alice and {1}"
+    },
+    {
+      "id": "u13_extra_args_ignored",
+      "covers": "U13",
+      "locale": "en_US",
+      "messages": {"en_US": {"greet": "Hello {0}"}},
+      "key": "greet",
+      "args": ["Alice", "Bob"],
+      "expect": "Hello Alice"
+    },
+    {
+      "id": "u13_no_args",
+      "covers": "U13",
+      "locale": "en_US",
+      "messages": {"en_US": {"greet": "Hello {0}"}},
+      "key": "greet",
+      "expect": "Hello {0}"
+    },
+    {
+      "id": "u13_invalid_syntax",
+      "covers": "U13,U17",
+      "locale": "en_US",
+      "messages": {"en_US": {"greet": "Hello {"}},
+      "key": "greet",
+      "args": ["Alice"],
+      "expect": "Hello {"
+    },
+    {
+      "id": "u17_named_placeholder_illegal",
+      "covers": "U17",
+      "locale": "en_US",
+      "messages": {"en_US": {"greet": "Hello {name}"}},
+      "key": "greet",
+      "args": ["Alice"],
+      "expect": "Hello {name}"
+    },
+    {
+      "id": "u14_null_arg",
+      "covers": "U14",
+      "locale": "en_US",
+      "messages": {"en_US": {"greet": "Hello {0}"}},
+      "key": "greet",
+      "args": [null],
+      "expect": "Hello "
+    },
+    {
+      "id": "u14_bool_arg",
+      "covers": "U14",
+      "locale": "en_US",
+      "messages": {"en_US": {"greet": "flag={0}"}},
+      "key": "greet",
+      "args": [true],
+      "expect": "flag=true"
+    },
+    {
+      "id": "u10_overwrite_same_key",
+      "covers": "U10",
+      "locale": "zh_CN",
+      "messages": {"zh_CN": {"welcome": "第一"}},
+      "override": {"zh_CN": {"welcome": "第二"}},
+      "key": "welcome",
+      "expect": "第二",
+      "expect_has": true
+    }
+  ],
+  "binding_cases": [
+    {
+      "id": "u15_bind_and_clear",
+      "covers": "U15",
+      "bind": true,
+      "locale": "zh_CN",
+      "messages": {"zh_CN": {"welcome": "你好"}},
+      "key": "welcome",
+      "expect_bound": "你好",
+      "expect_after_clear": ""
+    },
+    {
+      "id": "u15_not_bound",
+      "covers": "U15",
+      "bind": false,
+      "key": "welcome",
+      "expect_bound": "",
+      "expect_after_clear": ""
+    }
+  ],
+  "defaults_case": {
+    "covers": "U01,U02,U03,U04,U05,U06,U07,U08,U09,U10,U11,U12,U13,U14,U15,U16,U17,U18,U19,U20",
+    "default_locale": "zh_CN",
+    "query_param": "lang",
+    "header_name": "X-Locale",
+    "cookie_name": "lang",
+    "missing_prefix": "??",
+    "missing_suffix": "??",
+    "error_codes": {
+      "INVALID_LOCALE": "INVALID_LOCALE",
+      "UNSUPPORTED_LOCALE": "UNSUPPORTED_LOCALE",
+      "MESSAGE_NOT_FOUND": "MESSAGE_NOT_FOUND",
+      "INVALID_PLACEHOLDER": "INVALID_PLACEHOLDER",
+      "SOURCE_UNAVAILABLE": "SOURCE_UNAVAILABLE",
+      "INTERNAL": "INTERNAL"
+    }
+  }
+}
