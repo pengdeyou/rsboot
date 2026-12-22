@@ -1,0 +1,573 @@
+{
+  "version": "1.0",
+  "name": "家族短信语料",
+  "description": "同一输入 → 同一状态码 / 同一验证码字符集 / 同一缓存键。语义基准：家族规范 SMS-BEHAVIOR.md 的 S01~S20。",
+  "semantics": "sms-v1",
+  "phone_cases": [
+    {
+      "id": "s05_valid",
+      "covers": "S05",
+      "phone": "13800138000",
+      "expect_valid": true
+    },
+    {
+      "id": "s05_valid_199",
+      "covers": "S05",
+      "phone": "19912345678",
+      "expect_valid": true
+    },
+    {
+      "id": "s05_second_digit_2",
+      "covers": "S05",
+      "phone": "12800138000",
+      "expect_valid": false
+    },
+    {
+      "id": "s05_too_short",
+      "covers": "S05",
+      "phone": "1380013800",
+      "expect_valid": false
+    },
+    {
+      "id": "s05_too_long",
+      "covers": "S05",
+      "phone": "138001380000",
+      "expect_valid": false
+    },
+    {
+      "id": "s05_not_digit",
+      "covers": "S05",
+      "phone": "1380013800a",
+      "expect_valid": false
+    },
+    {
+      "id": "s05_empty",
+      "covers": "S05",
+      "phone": "",
+      "expect_valid": false
+    },
+    {
+      "id": "s05_leading_space",
+      "covers": "S05",
+      "phone": " 13800138000",
+      "expect_valid": false
+    },
+    {
+      "id": "s05_intl",
+      "covers": "S05",
+      "phone": "+14155552671",
+      "expect_valid": true
+    },
+    {
+      "id": "s05_intl_too_long",
+      "covers": "S05",
+      "phone": "+1234567890123456",
+      "expect_valid": false
+    }
+  ],
+  "param_cases": [
+    {
+      "id": "s06_ok",
+      "covers": "S06,S17",
+      "template_id": "SMS_1",
+      "sign_name": "acme",
+      "params": {
+        "code": "123456"
+      },
+      "expect_code": ""
+    },
+    {
+      "id": "s06_empty_template",
+      "covers": "S06",
+      "template_id": "",
+      "sign_name": "acme",
+      "params": {},
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "s06_empty_sign",
+      "covers": "S06,S17",
+      "template_id": "SMS_1",
+      "sign_name": "",
+      "params": {},
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "s06_empty_param_key",
+      "covers": "S06",
+      "template_id": "SMS_1",
+      "sign_name": "acme",
+      "params": {
+        "": "v"
+      },
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "s06_empty_param_value",
+      "covers": "S06",
+      "template_id": "SMS_1",
+      "sign_name": "acme",
+      "params": {
+        "code": ""
+      },
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "s06_too_many_params",
+      "covers": "S06",
+      "template_id": "SMS_1",
+      "sign_name": "acme",
+      "params": {
+        "a": "1",
+        "b": "2",
+        "c": "3",
+        "d": "4",
+        "e": "5",
+        "f": "6",
+        "g": "7",
+        "h": "8",
+        "i": "9",
+        "j": "10",
+        "k": "11"
+      },
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "s06_ten_params_ok",
+      "covers": "S06",
+      "template_id": "SMS_1",
+      "sign_name": "acme",
+      "params": {
+        "a": "1",
+        "b": "2",
+        "c": "3",
+        "d": "4",
+        "e": "5",
+        "f": "6",
+        "g": "7",
+        "h": "8",
+        "i": "9",
+        "j": "10"
+      },
+      "expect_code": ""
+    }
+  ],
+  "code_gen_cases": [
+    {
+      "id": "s08_default_length",
+      "covers": "S08",
+      "length": 0,
+      "expect_length": 6
+    },
+    {
+      "id": "s08_custom_length",
+      "covers": "S08",
+      "length": 4,
+      "expect_length": 4
+    },
+    {
+      "id": "s08_max_length",
+      "covers": "S08",
+      "length": 8,
+      "expect_length": 8
+    },
+    {
+      "id": "s08_too_short",
+      "covers": "S08",
+      "length": 3,
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "s08_too_long",
+      "covers": "S08",
+      "length": 9,
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "s08_charset",
+      "covers": "S08",
+      "length": 6,
+      "expect_charset": "23456789"
+    }
+  ],
+  "code_key_cases": [
+    {
+      "id": "s09_basic",
+      "covers": "S09",
+      "scene": "login",
+      "phone": "13800138000",
+      "expect_key": "sms:code:login:13800138000"
+    },
+    {
+      "id": "s09_no_scene_prefix",
+      "covers": "S09",
+      "scene": "reset",
+      "phone": "13800138000",
+      "expect_key": "sms:code:reset:13800138000"
+    },
+    {
+      "id": "s09_raw_phone",
+      "covers": "S09",
+      "scene": "login",
+      "phone": "+14155552671",
+      "expect_key": "sms:code:login:+14155552671"
+    }
+  ],
+  "verify_cases": [
+    {
+      "id": "s11_success_consumes",
+      "covers": "S11",
+      "action": "verify_correct",
+      "expect_code": "OK",
+      "expect_stored_after": false
+    },
+    {
+      "id": "s11_wrong_keeps",
+      "covers": "S11",
+      "action": "verify_wrong",
+      "expect_code": "CODE_INVALID",
+      "expect_stored_after": true
+    },
+    {
+      "id": "s12_max_attempts",
+      "covers": "S12",
+      "action": "verify_wrong_repeat",
+      "attempts": 5,
+      "expect_code": "CODE_LOCKED",
+      "expect_stored_after": false
+    },
+    {
+      "id": "s12_below_max",
+      "covers": "S12",
+      "action": "verify_wrong_repeat",
+      "attempts": 3,
+      "expect_code": "CODE_INVALID",
+      "expect_stored_after": true
+    },
+    {
+      "id": "s13_cooldown",
+      "covers": "S13",
+      "action": "resend_immediately",
+      "expect_code": "CODE_COOLDOWN"
+    },
+    {
+      "id": "s14_length_mismatch",
+      "covers": "S14",
+      "action": "verify_wrong_length",
+      "expect_code": "CODE_INVALID"
+    },
+    {
+      "id": "s15_expired",
+      "covers": "S15",
+      "action": "verify_expired",
+      "expect_code": "CODE_EXPIRED"
+    },
+    {
+      "id": "s15_not_found",
+      "covers": "S15",
+      "action": "verify_absent",
+      "expect_code": "CODE_NOT_FOUND"
+    },
+    {
+      "id": "s16_scene_isolated",
+      "covers": "S16",
+      "action": "verify_other_scene",
+      "expect_code": "CODE_NOT_FOUND"
+    }
+  ],
+  "batch_cases": [
+    {
+      "id": "s07_empty_list",
+      "covers": "S07",
+      "phones": [],
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "s07_too_many",
+      "covers": "S07",
+      "phones": [
+        "13800138000",
+        "13800138001",
+        "13800138002",
+        "13800138003",
+        "13800138004",
+        "13800138005",
+        "13800138006",
+        "13800138007",
+        "13800138008",
+        "13800138009",
+        "13800138010",
+        "13800138011",
+        "13800138012",
+        "13800138013",
+        "13800138014",
+        "13800138015",
+        "13800138016",
+        "13800138017",
+        "13800138018",
+        "13800138019",
+        "13800138020",
+        "13800138021",
+        "13800138022",
+        "13800138023",
+        "13800138024",
+        "13800138025",
+        "13800138026",
+        "13800138027",
+        "13800138028",
+        "13800138029",
+        "13800138030",
+        "13800138031",
+        "13800138032",
+        "13800138033",
+        "13800138034",
+        "13800138035",
+        "13800138036",
+        "13800138037",
+        "13800138038",
+        "13800138039",
+        "13800138040",
+        "13800138041",
+        "13800138042",
+        "13800138043",
+        "13800138044",
+        "13800138045",
+        "13800138046",
+        "13800138047",
+        "13800138048",
+        "13800138049",
+        "13800138050",
+        "13800138051",
+        "13800138052",
+        "13800138053",
+        "13800138054",
+        "13800138055",
+        "13800138056",
+        "13800138057",
+        "13800138058",
+        "13800138059",
+        "13800138060",
+        "13800138061",
+        "13800138062",
+        "13800138063",
+        "13800138064",
+        "13800138065",
+        "13800138066",
+        "13800138067",
+        "13800138068",
+        "13800138069",
+        "13800138070",
+        "13800138071",
+        "13800138072",
+        "13800138073",
+        "13800138074",
+        "13800138075",
+        "13800138076",
+        "13800138077",
+        "13800138078",
+        "13800138079",
+        "13800138080",
+        "13800138081",
+        "13800138082",
+        "13800138083",
+        "13800138084",
+        "13800138085",
+        "13800138086",
+        "13800138087",
+        "13800138088",
+        "13800138089",
+        "13800138090",
+        "13800138091",
+        "13800138092",
+        "13800138093",
+        "13800138094",
+        "13800138095",
+        "13800138096",
+        "13800138097",
+        "13800138098",
+        "13800138099",
+        "13800138100"
+      ],
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "s07_invalid_rejects_all",
+      "covers": "S07",
+      "phones": [
+        "13800138000",
+        "12345"
+      ],
+      "expect_code": "INVALID_PHONE"
+    },
+    {
+      "id": "s07_dedup",
+      "covers": "S07",
+      "phones": [
+        "13800138000",
+        "13800138000"
+      ],
+      "expect_sent_count": 1
+    },
+    {
+      "id": "s18_partial_failure",
+      "covers": "S18",
+      "phones": [
+        "13800138000",
+        "13900139000"
+      ],
+      "fail_phones": [
+        "13900139000"
+      ],
+      "expect_success": false,
+      "expect_failed_count": 1
+    },
+    {
+      "id": "s18_all_ok",
+      "covers": "S18",
+      "phones": [
+        "13800138000"
+      ],
+      "expect_success": true,
+      "expect_failed_count": 0
+    }
+  ],
+  "status_cases": [
+    {
+      "id": "s19_ok",
+      "covers": "S19",
+      "vendor": "OK",
+      "expect": "OK",
+      "expect_retryable": false
+    },
+    {
+      "id": "s19_invalid_param",
+      "covers": "S19",
+      "vendor": "InvalidParameter",
+      "expect": "INVALID_PARAM",
+      "expect_retryable": false
+    },
+    {
+      "id": "s19_template_not_found",
+      "covers": "S19",
+      "vendor": "TemplateNotFound",
+      "expect": "INVALID_TEMPLATE",
+      "expect_retryable": false
+    },
+    {
+      "id": "s19_business_limit",
+      "covers": "S19",
+      "vendor": "isv.BUSINESS_LIMIT_CONTROL",
+      "expect": "THROTTLED",
+      "expect_retryable": true
+    },
+    {
+      "id": "s19_limit_exceeded",
+      "covers": "S19",
+      "vendor": "LimitExceeded",
+      "expect": "THROTTLED",
+      "expect_retryable": true
+    },
+    {
+      "id": "s19_out_of_service",
+      "covers": "S19",
+      "vendor": "isv.OUT_OF_SERVICE",
+      "expect": "QUOTA_EXCEEDED",
+      "expect_retryable": false
+    },
+    {
+      "id": "s19_signature",
+      "covers": "S19",
+      "vendor": "isv.SMS_SIGNATURE_ILLEGAL",
+      "expect": "INVALID_CREDENTIALS",
+      "expect_retryable": false
+    },
+    {
+      "id": "s19_network",
+      "covers": "S19",
+      "vendor": "NetworkError",
+      "expect": "UNAVAILABLE",
+      "expect_retryable": true
+    },
+    {
+      "id": "s19_unknown",
+      "covers": "S19",
+      "vendor": "Whatever",
+      "expect": "INTERNAL",
+      "expect_retryable": false
+    },
+    {
+      "id": "s20_code_invalid_not_retryable",
+      "covers": "S20",
+      "code": "CODE_INVALID",
+      "expect_retryable": false
+    },
+    {
+      "id": "s20_throttled_retryable",
+      "covers": "S20",
+      "code": "THROTTLED",
+      "expect_retryable": true
+    },
+    {
+      "id": "s20_unavailable_retryable",
+      "covers": "S20",
+      "code": "UNAVAILABLE",
+      "expect_retryable": true
+    },
+    {
+      "id": "s20_quota_not_retryable",
+      "covers": "S20",
+      "code": "QUOTA_EXCEEDED",
+      "expect_retryable": false
+    }
+  ],
+  "defaults_case": {
+    "covers": "S01,S02,S03,S10,S14",
+    "title": "抽象接口与默认值",
+    "expect_methods": [
+      "send",
+      "send_code",
+      "verify_code"
+    ],
+    "default_code_length": 6,
+    "default_code_ttl_seconds": 300,
+    "default_max_attempts": 5,
+    "default_resend_cooldown_seconds": 60,
+    "default_code_charset": "23456789",
+    "default_max_phones": 100,
+    "default_max_params": 10,
+    "expect_masked_phone": "138****8000"
+  },
+  "code_set_case": {
+    "covers": "S04",
+    "title": "统一状态码集合",
+    "expect_codes": [
+      "OK",
+      "INVALID_PARAM",
+      "INVALID_PHONE",
+      "INVALID_TEMPLATE",
+      "THROTTLED",
+      "QUOTA_EXCEEDED",
+      "INVALID_CREDENTIALS",
+      "UNAVAILABLE",
+      "INTERNAL",
+      "CODE_INVALID",
+      "CODE_EXPIRED",
+      "CODE_LOCKED",
+      "CODE_NOT_FOUND",
+      "CODE_COOLDOWN"
+    ]
+  },
+  "code_request_cases": [
+    {
+      "id": "s16_code_scene_required",
+      "covers": "S16",
+      "template_id": "SMS_1",
+      "sign_name": "acme",
+      "params": {},
+      "scene": "",
+      "expect_code": "INVALID_PARAM",
+      "phone": "13800138000",
+      "length": 0
+    }
+  ]
+}

@@ -789,10 +789,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsboot-oss"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "rsboot-server"
 version = "0.1.0-alpha.4"
 dependencies = [
  "rsboot",
+]
+
+[[package]]
+name = "rsboot-sms"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

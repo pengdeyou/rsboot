@@ -1,0 +1,605 @@
+{
+  "version": "1.0",
+  "name": "家族对象存储语料",
+  "description": "同一输入 → 同一 key / 同一错误码 / 同一 MIME。语义基准：家族规范 OSS-BEHAVIOR.md 的 O01~O20。",
+  "semantics": "oss-v1",
+  "ext_cases": [
+    {
+      "id": "o04_plain",
+      "covers": "O04",
+      "filename": "a.txt",
+      "expect_ext": "txt"
+    },
+    {
+      "id": "o04_double_ext",
+      "covers": "O04",
+      "filename": "a.tar.gz",
+      "expect_ext": "gz"
+    },
+    {
+      "id": "o04_no_ext",
+      "covers": "O04",
+      "filename": "a",
+      "expect_ext": ""
+    },
+    {
+      "id": "o04_trailing_dot",
+      "covers": "O04",
+      "filename": "a.",
+      "expect_ext": ""
+    },
+    {
+      "id": "o04_hidden_file",
+      "covers": "O04",
+      "filename": ".gitignore",
+      "expect_ext": ""
+    },
+    {
+      "id": "o04_uppercase",
+      "covers": "O04",
+      "filename": "a.TXT",
+      "expect_ext": "TXT"
+    },
+    {
+      "id": "o04_trailing_space",
+      "covers": "O04",
+      "filename": "a.txt ",
+      "expect_ext": "txt"
+    },
+    {
+      "id": "o04_with_path",
+      "covers": "O04",
+      "filename": "path/to/a.txt",
+      "expect_ext": "txt"
+    },
+    {
+      "id": "o04_double_dot",
+      "covers": "O04",
+      "filename": "a..txt",
+      "expect_ext": "txt"
+    },
+    {
+      "id": "o04_three_parts",
+      "covers": "O04",
+      "filename": "a.b.c",
+      "expect_ext": "c"
+    },
+    {
+      "id": "o04_empty",
+      "covers": "O04",
+      "filename": "",
+      "expect_ext": ""
+    },
+    {
+      "id": "o04_path_only",
+      "covers": "O04",
+      "filename": "dir/",
+      "expect_ext": ""
+    }
+  ],
+  "key_cases": [
+    {
+      "id": "o03_default_shape",
+      "covers": "O03",
+      "filename": "report.txt",
+      "date": "2026-12-22",
+      "uuid": "0123456789abcdef0123456789abcdef",
+      "expect_key": "upload/2026-12-22/0123456789abcdef0123456789abcdef.txt"
+    },
+    {
+      "id": "o03_no_ext_no_dot",
+      "covers": "O03",
+      "filename": "report",
+      "date": "2026-12-22",
+      "uuid": "0123456789abcdef0123456789abcdef",
+      "expect_key": "upload/2026-12-22/0123456789abcdef0123456789abcdef"
+    },
+    {
+      "id": "o03_upper_ext_kept",
+      "covers": "O03",
+      "filename": "PHOTO.JPG",
+      "date": "2026-01-02",
+      "uuid": "ffffffffffffffffffffffffffffffff",
+      "expect_key": "upload/2026-01-02/ffffffffffffffffffffffffffffffff.JPG"
+    },
+    {
+      "id": "o05_leading_slash",
+      "covers": "O05",
+      "key": "/abs.txt",
+      "expect_valid": false
+    },
+    {
+      "id": "o05_dotdot",
+      "covers": "O05",
+      "key": "a/../b.txt",
+      "expect_valid": false
+    },
+    {
+      "id": "o05_backslash",
+      "covers": "O05",
+      "key": "a\\b.txt",
+      "expect_valid": false
+    },
+    {
+      "id": "o05_control_char",
+      "covers": "O05",
+      "key": "a\u0001b.txt",
+      "expect_valid": false
+    },
+    {
+      "id": "o05_normal",
+      "covers": "O05",
+      "key": "upload/2026-12-22/abc.txt",
+      "expect_valid": true
+    },
+    {
+      "id": "o05_empty",
+      "covers": "O05",
+      "key": "",
+      "expect_valid": false
+    },
+    {
+      "id": "o05_too_long",
+      "covers": "O05",
+      "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expect_valid": false
+    }
+  ],
+  "bucket_cases": [
+    {
+      "id": "o06_valid",
+      "covers": "O06",
+      "bucket": "my-bucket-1",
+      "expect_valid": true
+    },
+    {
+      "id": "o06_too_short",
+      "covers": "O06",
+      "bucket": "ab",
+      "expect_valid": false
+    },
+    {
+      "id": "o06_uppercase",
+      "covers": "O06",
+      "bucket": "MyBucket",
+      "expect_valid": false
+    },
+    {
+      "id": "o06_leading_dash",
+      "covers": "O06",
+      "bucket": "-bucket",
+      "expect_valid": false
+    },
+    {
+      "id": "o06_trailing_dash",
+      "covers": "O06",
+      "bucket": "bucket-",
+      "expect_valid": false
+    },
+    {
+      "id": "o06_double_dash",
+      "covers": "O06",
+      "bucket": "my--bucket",
+      "expect_valid": false
+    },
+    {
+      "id": "o06_underscore",
+      "covers": "O06",
+      "bucket": "my_bucket",
+      "expect_valid": false
+    },
+    {
+      "id": "o07_tenant_prefix",
+      "covers": "O07",
+      "bucket": "orders",
+      "tenant": "t1",
+      "expect_bucket": "t1-orders",
+      "expect_valid": true
+    },
+    {
+      "id": "o07_no_tenant",
+      "covers": "O07",
+      "bucket": "orders",
+      "tenant": "",
+      "expect_bucket": "orders",
+      "expect_valid": true
+    },
+    {
+      "id": "o07_invalid_after_prefix",
+      "covers": "O07",
+      "bucket": "MyBucket",
+      "tenant": "t1",
+      "expect_bucket": "",
+      "expect_valid": false
+    }
+  ],
+  "mime_cases": [
+    {
+      "id": "o19_txt",
+      "covers": "O19",
+      "filename": "a.txt",
+      "expect_mime": "text/plain"
+    },
+    {
+      "id": "o19_json",
+      "covers": "O19",
+      "filename": "a.json",
+      "expect_mime": "application/json"
+    },
+    {
+      "id": "o19_png",
+      "covers": "O19",
+      "filename": "a.png",
+      "expect_mime": "image/png"
+    },
+    {
+      "id": "o19_jpg",
+      "covers": "O19",
+      "filename": "a.jpg",
+      "expect_mime": "image/jpeg"
+    },
+    {
+      "id": "o19_pdf",
+      "covers": "O19",
+      "filename": "a.pdf",
+      "expect_mime": "application/pdf"
+    },
+    {
+      "id": "o19_html",
+      "covers": "O19",
+      "filename": "a.html",
+      "expect_mime": "text/html"
+    },
+    {
+      "id": "o19_xml",
+      "covers": "O19",
+      "filename": "a.xml",
+      "expect_mime": "application/xml"
+    },
+    {
+      "id": "o19_csv",
+      "covers": "O19",
+      "filename": "a.csv",
+      "expect_mime": "text/csv"
+    },
+    {
+      "id": "o19_zip",
+      "covers": "O19",
+      "filename": "a.zip",
+      "expect_mime": "application/zip"
+    },
+    {
+      "id": "o19_gz",
+      "covers": "O19",
+      "filename": "a.gz",
+      "expect_mime": "application/gzip"
+    },
+    {
+      "id": "o19_unknown",
+      "covers": "O19",
+      "filename": "a.zzz",
+      "expect_mime": "application/octet-stream"
+    },
+    {
+      "id": "o19_no_ext",
+      "covers": "O19",
+      "filename": "a",
+      "expect_mime": "application/octet-stream"
+    }
+  ],
+  "error_cases": [
+    {
+      "id": "o14_not_found",
+      "covers": "O14",
+      "vendor": "NoSuchKey",
+      "expect": "NotFound"
+    },
+    {
+      "id": "o14_no_such_bucket",
+      "covers": "O14",
+      "vendor": "NoSuchBucket",
+      "expect": "NotFound"
+    },
+    {
+      "id": "o14_denied",
+      "covers": "O14",
+      "vendor": "AccessDenied",
+      "expect": "PermissionDenied"
+    },
+    {
+      "id": "o14_bucket_exists",
+      "covers": "O14",
+      "vendor": "BucketAlreadyExists",
+      "expect": "AlreadyExists"
+    },
+    {
+      "id": "o14_invalid",
+      "covers": "O14",
+      "vendor": "InvalidArgument",
+      "expect": "InvalidArgument"
+    },
+    {
+      "id": "o14_precondition",
+      "covers": "O14",
+      "vendor": "PreconditionFailed",
+      "expect": "FailedPrecondition"
+    },
+    {
+      "id": "o14_throttled",
+      "covers": "O14",
+      "vendor": "TooManyRequests",
+      "expect": "QuotaExceeded"
+    },
+    {
+      "id": "o14_slowdown",
+      "covers": "O15",
+      "vendor": "SlowDown",
+      "expect": "QuotaExceeded"
+    },
+    {
+      "id": "o14_service_unavailable",
+      "covers": "O15",
+      "vendor": "ServiceUnavailable",
+      "expect": "Unavailable"
+    },
+    {
+      "id": "o14_network_error",
+      "covers": "O15",
+      "vendor": "NetworkError",
+      "expect": "Unavailable"
+    },
+    {
+      "id": "o14_timeout",
+      "covers": "O15",
+      "vendor": "Timeout",
+      "expect": "Unavailable"
+    },
+    {
+      "id": "o14_signature",
+      "covers": "O15",
+      "vendor": "SignatureDoesNotMatch",
+      "expect": "PermissionDenied"
+    },
+    {
+      "id": "o14_unknown",
+      "covers": "O15",
+      "vendor": "SomethingElse",
+      "expect": "Internal"
+    }
+  ],
+  "presign_cases": [
+    {
+      "id": "o09_ok",
+      "covers": "O09",
+      "expires": 3600,
+      "method": "GET",
+      "expect_valid": true
+    },
+    {
+      "id": "o09_zero_expires",
+      "covers": "O09",
+      "expires": 0,
+      "method": "GET",
+      "expect_valid": false
+    },
+    {
+      "id": "o09_negative_expires",
+      "covers": "O09",
+      "expires": -1,
+      "method": "GET",
+      "expect_valid": false
+    },
+    {
+      "id": "o09_too_long",
+      "covers": "O09",
+      "expires": 604801,
+      "method": "GET",
+      "expect_valid": false
+    },
+    {
+      "id": "o09_max",
+      "covers": "O09",
+      "expires": 604800,
+      "method": "GET",
+      "expect_valid": true
+    },
+    {
+      "id": "o09_bad_method",
+      "covers": "O09",
+      "expires": 60,
+      "method": "DELETE",
+      "expect_valid": false
+    },
+    {
+      "id": "o09_put",
+      "covers": "O09",
+      "expires": 60,
+      "method": "PUT",
+      "expect_valid": true
+    }
+  ],
+  "list_cases": [
+    {
+      "id": "o11_default_max",
+      "covers": "O11",
+      "max_keys": 0,
+      "expect_max": 100
+    },
+    {
+      "id": "o11_negative_max",
+      "covers": "O11",
+      "max_keys": -5,
+      "expect_max": 100
+    },
+    {
+      "id": "o11_cap_max",
+      "covers": "O11",
+      "max_keys": 5000,
+      "expect_max": 1000
+    },
+    {
+      "id": "o11_normal_max",
+      "covers": "O11",
+      "max_keys": 50,
+      "expect_max": 50
+    },
+    {
+      "id": "o11_page_order",
+      "covers": "O11",
+      "keys": [
+        "a.txt",
+        "b.txt",
+        "c.txt"
+      ],
+      "expect_keys": [
+        "a.txt",
+        "b.txt",
+        "c.txt"
+      ]
+    }
+  ],
+  "multipart_cases": [
+    {
+      "id": "o10_part_number_from_one",
+      "covers": "O10",
+      "parts": [
+        1,
+        2,
+        3
+      ],
+      "expect_valid": true
+    },
+    {
+      "id": "o10_part_zero",
+      "covers": "O10",
+      "parts": [
+        0,
+        1
+      ],
+      "expect_valid": false
+    },
+    {
+      "id": "o10_gap",
+      "covers": "O10",
+      "parts": [
+        1,
+        3
+      ],
+      "expect_valid": false
+    },
+    {
+      "id": "o10_too_many",
+      "covers": "O10",
+      "parts": [
+        10001
+      ],
+      "expect_valid": false
+    },
+    {
+      "id": "o10_empty",
+      "covers": "O10",
+      "parts": [],
+      "expect_valid": false
+    }
+  ],
+  "write_cases": [
+    {
+      "id": "o16_empty_object",
+      "covers": "O16",
+      "content": "",
+      "expect_size": 0,
+      "expect_exists": true
+    },
+    {
+      "id": "o12_overwrite",
+      "covers": "O12",
+      "content": "second",
+      "expect_size": 6
+    },
+    {
+      "id": "o17_delete_missing",
+      "covers": "O17",
+      "delete_missing": true,
+      "expect_error": ""
+    },
+    {
+      "id": "o13_if_none_match_exists",
+      "covers": "O13",
+      "if_none_match": "*",
+      "expect_error": "FailedPrecondition",
+      "pre_exists": true
+    },
+    {
+      "id": "o13_if_none_match_absent",
+      "covers": "O13",
+      "if_none_match": "*",
+      "pre_exists": false,
+      "expect_error": ""
+    },
+    {
+      "id": "o18_copy_missing_src",
+      "covers": "O18",
+      "copy_missing_src": true,
+      "expect_error": "NotFound"
+    },
+    {
+      "id": "o02_key_without_bucket",
+      "covers": "O02",
+      "expect_key": "upload/2026-12-22/x.txt",
+      "expect_has_bucket_prefix": false
+    }
+  ],
+  "defaults_case": {
+    "covers": "O01",
+    "title": "抽象接口必备能力清单",
+    "expect_methods": [
+      "put",
+      "get",
+      "delete",
+      "exists",
+      "stat",
+      "list",
+      "copy",
+      "presign",
+      "multipart_init",
+      "upload_part",
+      "complete",
+      "abort"
+    ]
+  },
+  "rule_cases": [
+    {
+      "id": "o08_custom_rule_replaces_default",
+      "covers": "O08",
+      "title": "自定义规则完全接管（默认校验仍生效）",
+      "custom_bucket": "custom",
+      "custom_key": "custom/path/x.bin",
+      "expect_bucket": "custom",
+      "expect_key": "custom/path/x.bin",
+      "expect_default_not_used": true
+    }
+  ],
+  "meta_cases": [
+    {
+      "id": "o20_size_is_bytes",
+      "covers": "O20",
+      "title": "size 是字节数（不是字符数）",
+      "content": "中文abc",
+      "expect_size": 9
+    },
+    {
+      "id": "o20_last_modified_second_precision",
+      "covers": "O20",
+      "title": "last_modified 秒级精度（毫秒截断）",
+      "content": "x",
+      "expect_nanos_truncated": true
+    },
+    {
+      "id": "o20_etag_stable",
+      "covers": "O20",
+      "title": "同一对象两次 stat 的 etag 相同",
+      "content": "same",
+      "expect_etag_stable": true
+    }
+  ]
+}

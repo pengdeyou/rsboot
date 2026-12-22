@@ -1,0 +1,14 @@
+[package]
+name = "rsboot-sms"
+version = "0.1.0-alpha.1"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT OR Apache-2.0"
+description = "The sms unified abstraction for rsboot: verification-code semantics, status mapping, validation. Zero-dependency."
+repository = "https://github.com/pengdeyou/rsboot"
+
+# 库本体零依赖 ✓ —— 命名规则与错误映射全部手写 ✓
+# 一个 `[dependencies]` 都不需要 ✓（与 rsboot 全家一致 ✓）。
+
+[dev-dependencies]
+serde_json = "1"
