@@ -1,0 +1,11 @@
+[package]
+name = "rsboot-scheduler"
+version = "0.1.0"
+edition = "2021"
+description = "Rust 家族的 定时任务调度统一抽象：cron 解析/下一次触发、misfire 与并发策略、分片与幂等、异常隔离（对齐家族 SCHEDULER-BEHAVIOR 规范 H01~H20）"
+license = "Apache-2.0"
+
+[dependencies]
+
+[dev-dependencies]
+serde_json = "1"

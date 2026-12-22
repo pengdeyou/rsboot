@@ -63,6 +63,7 @@ members = [
     "crates/rsboot-cache",
     "crates/rsboot-context",
     "crates/rsboot-http",
+    "crates/rsboot-scheduler",
     "crates/rsboot-log",
     "crates/rsboot-mq",
     "crates/rsboot-oss",

@@ -1,0 +1,819 @@
+{
+  "version": "1.0",
+  "name": "家族定时任务调度语料",
+  "description": "同一 cron → 同一触发时刻 / 同一策略判定。语义基准：家族规范 SCHEDULER-BEHAVIOR.md 的 H01~H20。",
+  "semantics": "scheduler-v1",
+  "cron_parse_cases": [
+    {
+      "id": "h01_every_minute",
+      "covers": "H01,H03",
+      "cron": "* * * * *",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h01_hourly",
+      "covers": "H01",
+      "cron": "0 * * * *",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h01_daily",
+      "covers": "H01",
+      "cron": "0 0 * * *",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h01_yearly",
+      "covers": "H01",
+      "cron": "0 0 1 1 *",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h01_trimmed",
+      "covers": "H01",
+      "cron": "  0   0  1  1  *  ",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h01_too_few",
+      "covers": "H01,H20",
+      "cron": "0 0 1 1",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h01_too_many",
+      "covers": "H01,H20",
+      "cron": "0 0 1 1 * *",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h01_empty",
+      "covers": "H01,H20",
+      "cron": "",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h01_blank",
+      "covers": "H01,H20",
+      "cron": "     ",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h02_minute_over",
+      "covers": "H02,H20",
+      "cron": "60 * * * *",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h02_hour_over",
+      "covers": "H02,H20",
+      "cron": "0 24 * * *",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h02_day_over",
+      "covers": "H02,H20",
+      "cron": "0 0 32 * *",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h02_day_zero",
+      "covers": "H02,H20",
+      "cron": "0 0 0 * *",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h02_month_over",
+      "covers": "H02,H20",
+      "cron": "0 0 1 13 *",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h02_month_zero",
+      "covers": "H02,H20",
+      "cron": "0 0 1 0 *",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h02_dow_over",
+      "covers": "H02,H20",
+      "cron": "0 0 1 1 8",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h03_bad_token",
+      "covers": "H03,H20",
+      "cron": "0 0 1 1 x",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h03_bad_range",
+      "covers": "H03,H20",
+      "cron": "10-5 * * * *",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h03_bad_step",
+      "covers": "H03,H20",
+      "cron": "*/0 * * * *",
+      "expect_code": "INVALID_CRON"
+    },
+    {
+      "id": "h03_extra_space_ok",
+      "covers": "H01,H03",
+      "cron": "1 2 * * *",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h03_list_ok",
+      "covers": "H03",
+      "cron": "1,2,3 * * * *",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h03_step_ok",
+      "covers": "H03",
+      "cron": "*/15 * * * *",
+      "expect_code": "OK"
+    }
+  ],
+  "cron_field_cases": [
+    {
+      "id": "h03_minute_step",
+      "covers": "H03",
+      "field": "minute",
+      "expr": "*/15",
+      "expect_values": [
+        0,
+        15,
+        30,
+        45
+      ]
+    },
+    {
+      "id": "h03_minute_range",
+      "covers": "H03",
+      "field": "minute",
+      "expr": "10-13",
+      "expect_values": [
+        10,
+        11,
+        12,
+        13
+      ]
+    },
+    {
+      "id": "h03_minute_single",
+      "covers": "H03",
+      "field": "minute",
+      "expr": "5",
+      "expect_values": [
+        5
+      ]
+    },
+    {
+      "id": "h03_minute_list",
+      "covers": "H03",
+      "field": "minute",
+      "expr": "1,3,5",
+      "expect_values": [
+        1,
+        3,
+        5
+      ]
+    },
+    {
+      "id": "h03_minute_step_from",
+      "covers": "H03",
+      "field": "minute",
+      "expr": "5/10",
+      "expect_values": [
+        5,
+        15,
+        25,
+        35,
+        45,
+        55
+      ]
+    },
+    {
+      "id": "h03_minute_range_step",
+      "covers": "H03",
+      "field": "minute",
+      "expr": "10-20/5",
+      "expect_values": [
+        10,
+        15,
+        20
+      ]
+    },
+    {
+      "id": "h03_minute_all",
+      "covers": "H03",
+      "field": "minute",
+      "expr": "*",
+      "expect_count": 60
+    },
+    {
+      "id": "h03_hour_step",
+      "covers": "H03",
+      "field": "hour",
+      "expr": "*/6",
+      "expect_values": [
+        0,
+        6,
+        12,
+        18
+      ]
+    },
+    {
+      "id": "h03_hour_all",
+      "covers": "H03",
+      "field": "hour",
+      "expr": "*",
+      "expect_count": 24
+    },
+    {
+      "id": "h03_dom_all",
+      "covers": "H03",
+      "field": "day",
+      "expr": "*",
+      "expect_count": 31
+    },
+    {
+      "id": "h03_month_list",
+      "covers": "H03",
+      "field": "month",
+      "expr": "1,6,12",
+      "expect_values": [
+        1,
+        6,
+        12
+      ]
+    },
+    {
+      "id": "h03_month_all",
+      "covers": "H03",
+      "field": "month",
+      "expr": "*",
+      "expect_count": 12
+    },
+    {
+      "id": "h03_dow_all",
+      "covers": "H03",
+      "field": "weekday",
+      "expr": "*",
+      "expect_count": 7
+    },
+    {
+      "id": "h03_dow_seven_is_zero",
+      "covers": "H02,H03",
+      "field": "weekday",
+      "expr": "7",
+      "expect_values": [
+        0
+      ]
+    },
+    {
+      "id": "h03_dow_range",
+      "covers": "H03",
+      "field": "weekday",
+      "expr": "1-5",
+      "expect_values": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "id": "h03_dow_step",
+      "covers": "H03",
+      "field": "weekday",
+      "expr": "*/2",
+      "expect_values": [
+        0,
+        2,
+        4,
+        6
+      ]
+    }
+  ],
+  "cron_next_cases": [
+    {
+      "id": "h04_every_minute",
+      "covers": "H04",
+      "cron": "* * * * *",
+      "now": 1773576000,
+      "expect_next": 1773576060
+    },
+    {
+      "id": "h04_hourly",
+      "covers": "H04",
+      "cron": "0 * * * *",
+      "now": 1773576000,
+      "expect_next": 1773579600
+    },
+    {
+      "id": "h04_daily",
+      "covers": "H04",
+      "cron": "0 0 * * *",
+      "now": 1773576000,
+      "expect_next": 1773619200
+    },
+    {
+      "id": "h04_daily_later",
+      "covers": "H04",
+      "cron": "30 9 * * *",
+      "now": 1773576000,
+      "expect_next": 1773653400
+    },
+    {
+      "id": "h04_monthly",
+      "covers": "H04",
+      "cron": "0 0 1 * *",
+      "now": 1773576000,
+      "expect_next": 1775001600
+    },
+    {
+      "id": "h04_yearly",
+      "covers": "H04",
+      "cron": "0 0 1 1 *",
+      "now": 1773576000,
+      "expect_next": 1798761600
+    },
+    {
+      "id": "h04_weekday_zero",
+      "covers": "H04,H05",
+      "cron": "0 0 * * 0",
+      "now": 1773576000,
+      "expect_next": 1774137600
+    },
+    {
+      "id": "h04_weekday_one",
+      "covers": "H04,H05",
+      "cron": "0 0 * * 1",
+      "now": 1773576000,
+      "expect_next": 1773619200
+    },
+    {
+      "id": "h04_never",
+      "covers": "H04,H20",
+      "cron": "0 0 30 2 *",
+      "now": 1773576000,
+      "expect_no_fire": true
+    }
+  ],
+  "cron_match_cases": [
+    {
+      "id": "h05_every_minute",
+      "covers": "H05",
+      "cron": "* * * * *",
+      "now": 1773576000,
+      "expect_match": true
+    },
+    {
+      "id": "h05_exact_minute",
+      "covers": "H05",
+      "cron": "0 12 * * *",
+      "now": 1773576000,
+      "expect_match": true
+    },
+    {
+      "id": "h05_next_minute",
+      "covers": "H05",
+      "cron": "0 12 * * *",
+      "now": 1773576060,
+      "expect_match": false
+    },
+    {
+      "id": "h05_weekday_zero",
+      "covers": "H05",
+      "cron": "0 0 * * 0",
+      "now": 1773532800,
+      "expect_match": true
+    },
+    {
+      "id": "h05_weekday_one",
+      "covers": "H05",
+      "cron": "0 0 * * 1",
+      "now": 1773532800,
+      "expect_match": false
+    },
+    {
+      "id": "h05_second_ignored",
+      "covers": "H05",
+      "cron": "0 12 * * *",
+      "now": 1773576030,
+      "expect_match": true
+    }
+  ],
+  "task_cases": [
+    {
+      "id": "h06_register",
+      "covers": "H06",
+      "action": "register",
+      "task_id": "t1",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h06_register_blank",
+      "covers": "H06,H20",
+      "action": "register",
+      "task_id": "   ",
+      "expect_code": "INVALID_TASK_ID"
+    },
+    {
+      "id": "h06_register_too_long",
+      "covers": "H06,H20",
+      "action": "register",
+      "task_id": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+      "expect_code": "TASK_ID_TOO_LONG"
+    },
+    {
+      "id": "h06_register_max",
+      "covers": "H06",
+      "action": "register",
+      "task_id": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h07_register_twice",
+      "covers": "H07",
+      "action": "register_twice",
+      "task_id": "t1",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h12_pause_missing",
+      "covers": "H12,H20",
+      "action": "pause",
+      "task_id": "nope",
+      "expect_code": "TASK_NOT_FOUND"
+    },
+    {
+      "id": "h12_resume_missing",
+      "covers": "H12,H20",
+      "action": "resume",
+      "task_id": "nope",
+      "expect_code": "TASK_NOT_FOUND"
+    },
+    {
+      "id": "h12_pause_then_resume",
+      "covers": "H12",
+      "action": "pause_resume",
+      "task_id": "t1",
+      "expect_code": "OK",
+      "expect_status": "IDLE"
+    },
+    {
+      "id": "h12_pause_status",
+      "covers": "H10,H12",
+      "action": "pause_only",
+      "task_id": "t1",
+      "expect_code": "OK",
+      "expect_status": "PAUSED"
+    },
+    {
+      "id": "h11_manual_trigger",
+      "covers": "H11",
+      "action": "manual",
+      "task_id": "t1",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h11_manual_trigger_paused",
+      "covers": "H11,H12",
+      "action": "manual_paused",
+      "task_id": "t1",
+      "expect_code": "OK"
+    }
+  ],
+  "policy_cases": [
+    {
+      "id": "h08_misfire_once",
+      "covers": "H08",
+      "kind": "misfire",
+      "value": "fire_once",
+      "expect": "FIRE_ONCE"
+    },
+    {
+      "id": "h08_misfire_skip",
+      "covers": "H08",
+      "kind": "misfire",
+      "value": "SKIP",
+      "expect": "SKIP"
+    },
+    {
+      "id": "h08_misfire_all",
+      "covers": "H08",
+      "kind": "misfire",
+      "value": "fire_all",
+      "expect": "FIRE_ALL"
+    },
+    {
+      "id": "h08_misfire_unknown",
+      "covers": "H08",
+      "kind": "misfire",
+      "value": "bogus",
+      "expect": "FIRE_ONCE"
+    },
+    {
+      "id": "h09_concurrency_allow",
+      "covers": "H09",
+      "kind": "concurrency",
+      "value": "allow",
+      "expect": "ALLOW"
+    },
+    {
+      "id": "h09_concurrency_disallow",
+      "covers": "H09",
+      "kind": "concurrency",
+      "value": "DISALLOW",
+      "expect": "DISALLOW"
+    },
+    {
+      "id": "h09_concurrency_wait",
+      "covers": "H09",
+      "kind": "concurrency",
+      "value": "wait",
+      "expect": "WAIT"
+    },
+    {
+      "id": "h09_concurrency_unknown",
+      "covers": "H09",
+      "kind": "concurrency",
+      "value": "bogus",
+      "expect": "ALLOW"
+    },
+    {
+      "id": "h10_status_idle",
+      "covers": "H10",
+      "kind": "status",
+      "value": "idle",
+      "expect": "IDLE"
+    },
+    {
+      "id": "h10_status_running",
+      "covers": "H10",
+      "kind": "status",
+      "value": "RUNNING",
+      "expect": "RUNNING"
+    },
+    {
+      "id": "h10_status_paused",
+      "covers": "H10",
+      "kind": "status",
+      "value": "paused",
+      "expect": "PAUSED"
+    },
+    {
+      "id": "h10_status_completed",
+      "covers": "H10",
+      "kind": "status",
+      "value": "completed",
+      "expect": "COMPLETED"
+    },
+    {
+      "id": "h10_status_unknown",
+      "covers": "H10",
+      "kind": "status",
+      "value": "bogus",
+      "expect": "IDLE"
+    }
+  ],
+  "shard_cases": [
+    {
+      "id": "h16_count_zero",
+      "covers": "H16",
+      "action": "count",
+      "shard_count": 0,
+      "expect_count": 1
+    },
+    {
+      "id": "h16_count_negative",
+      "covers": "H16",
+      "action": "count",
+      "shard_count": -1,
+      "expect_count": 1
+    },
+    {
+      "id": "h16_count_normal",
+      "covers": "H16",
+      "action": "count",
+      "shard_count": 5,
+      "expect_count": 5
+    },
+    {
+      "id": "h16_count_over",
+      "covers": "H16",
+      "action": "count",
+      "shard_count": 2000,
+      "expect_count": 1024
+    },
+    {
+      "id": "h16_index_ok",
+      "covers": "H16",
+      "action": "index",
+      "shard_count": 5,
+      "shard_index": 4,
+      "expect_code": "OK"
+    },
+    {
+      "id": "h16_index_over",
+      "covers": "H16,H20",
+      "action": "index",
+      "shard_count": 5,
+      "shard_index": 5,
+      "expect_code": "INVALID_SHARD"
+    },
+    {
+      "id": "h16_index_negative",
+      "covers": "H16,H20",
+      "action": "index",
+      "shard_count": 5,
+      "shard_index": -1,
+      "expect_code": "INVALID_SHARD"
+    }
+  ],
+  "retry_cases": [
+    {
+      "id": "h14_zero",
+      "covers": "H14",
+      "retries": 0,
+      "expect_retries": 0
+    },
+    {
+      "id": "h14_negative",
+      "covers": "H14",
+      "retries": -3,
+      "expect_retries": 0
+    },
+    {
+      "id": "h14_normal",
+      "covers": "H14",
+      "retries": 5,
+      "expect_retries": 5
+    },
+    {
+      "id": "h14_over",
+      "covers": "H14",
+      "retries": 99,
+      "expect_retries": 10
+    }
+  ],
+  "timeout_cases": [
+    {
+      "id": "h15_zero",
+      "covers": "H15",
+      "timeout": 0,
+      "expect_timeout": 0
+    },
+    {
+      "id": "h15_normal",
+      "covers": "H15",
+      "timeout": 1000,
+      "expect_timeout": 1000
+    },
+    {
+      "id": "h15_over",
+      "covers": "H15",
+      "timeout": 9999999,
+      "expect_timeout": 3600000
+    }
+  ],
+  "idempotent_cases": [
+    {
+      "id": "h18_empty",
+      "covers": "H18",
+      "key": "",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h18_normal",
+      "covers": "H18",
+      "key": "k1",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h18_max",
+      "covers": "H18",
+      "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "expect_code": "OK"
+    },
+    {
+      "id": "h18_too_long",
+      "covers": "H18,H20",
+      "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "expect_code": "IDEMPOTENT_KEY_TOO_LONG"
+    }
+  ],
+  "render_cases": [
+    {
+      "id": "h19_password_masked",
+      "covers": "H19",
+      "params": {
+        "password": "s3cret"
+      },
+      "expect_render": "password=***"
+    },
+    {
+      "id": "h19_secret_masked",
+      "covers": "H19",
+      "params": {
+        "secret": "s"
+      },
+      "expect_render": "secret=***"
+    },
+    {
+      "id": "h19_token_masked",
+      "covers": "H19",
+      "params": {
+        "TOKEN": "t"
+      },
+      "expect_render": "TOKEN=***"
+    },
+    {
+      "id": "h19_normal_kept",
+      "covers": "H19",
+      "params": {
+        "name": "n"
+      },
+      "expect_render": "name=n"
+    }
+  ],
+  "execute_cases": [
+    {
+      "id": "h13_error_isolated",
+      "covers": "H13",
+      "action": "error",
+      "expect_error": true
+    },
+    {
+      "id": "h13_success",
+      "covers": "H13",
+      "action": "success",
+      "expect_error": false
+    }
+  ],
+  "defaults_case": {
+    "covers": "H01,H06,H08,H09,H10,H14,H15,H16,H17,H18,H20",
+    "max_task_id_length": 128,
+    "max_idempotent_key_length": 128,
+    "max_retries": 10,
+    "max_timeout_ms": 3600000,
+    "max_shard_count": 1024,
+    "max_cron_years": 4,
+    "misfire_policies": [
+      "FIRE_ONCE",
+      "SKIP",
+      "FIRE_ALL"
+    ],
+    "concurrency_policies": [
+      "ALLOW",
+      "DISALLOW",
+      "WAIT"
+    ],
+    "task_statuses": [
+      "IDLE",
+      "RUNNING",
+      "PAUSED",
+      "COMPLETED"
+    ],
+    "sensitive_keys": [
+      "password",
+      "secret",
+      "token",
+      "apikey",
+      "api_key"
+    ],
+    "expect_codes": [
+      "OK",
+      "INVALID_CRON",
+      "NO_NEXT_FIRE",
+      "INVALID_TASK_ID",
+      "TASK_ID_TOO_LONG",
+      "TASK_NOT_FOUND",
+      "INVALID_SHARD",
+      "IDEMPOTENT_KEY_TOO_LONG",
+      "INTERNAL"
+    ]
+  },
+  "history_cases": [
+    {
+      "id": "h17_after_run",
+      "covers": "H17",
+      "action": "after_run",
+      "expect_has_last": true,
+      "expect_has_next": true,
+      "expect_duration_non_negative": true
+    },
+    {
+      "id": "h17_never_run",
+      "covers": "H17",
+      "action": "never_run",
+      "expect_has_last": false
+    }
+  ]
+}

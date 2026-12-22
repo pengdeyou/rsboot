@@ -933,6 +933,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsboot-scheduler"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "rsboot-server"
 version = "0.1.0-alpha.4"
 dependencies = [
