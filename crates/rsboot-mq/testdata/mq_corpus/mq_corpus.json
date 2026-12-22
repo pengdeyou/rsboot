@@ -1,0 +1,368 @@
+{
+  "version": "1.0",
+  "name": "家族消息队列语料",
+  "description": "同一输入 → 同一校验结果 / 同一投递等级 / 同一状态 / 同一错误码。语义基准：家族规范 MQ-BEHAVIOR.md 的 Q01~Q20。",
+  "semantics": "mq-v1",
+  "type_cases": [
+    {
+      "id": "q02_rapid",
+      "covers": "Q02",
+      "message_type": "0",
+      "expect_type": "0"
+    },
+    {
+      "id": "q02_confirm",
+      "covers": "Q02",
+      "message_type": "1",
+      "expect_type": "1"
+    },
+    {
+      "id": "q02_reliant",
+      "covers": "Q02",
+      "message_type": "2",
+      "expect_type": "2"
+    },
+    {
+      "id": "q02_default_is_rapid",
+      "covers": "Q02",
+      "message_type": "",
+      "expect_type": "0"
+    },
+    {
+      "id": "q02_invalid",
+      "covers": "Q02,Q17",
+      "message_type": "9",
+      "expect_code": "INVALID_MESSAGE_TYPE"
+    },
+    {
+      "id": "q02_level_order",
+      "covers": "Q02",
+      "message_type": "2",
+      "expect_level": 2
+    }
+  ],
+  "validate_cases": [
+    {
+      "id": "q04_topic_required",
+      "covers": "Q04,Q17",
+      "topic": "",
+      "expect_code": "INVALID_TOPIC"
+    },
+    {
+      "id": "q04_topic_ok",
+      "covers": "Q04",
+      "topic": "order.created",
+      "expect_code": "OK"
+    },
+    {
+      "id": "q04_topic_bad_char",
+      "covers": "Q04,Q17",
+      "topic": "order created",
+      "expect_code": "INVALID_TOPIC"
+    },
+    {
+      "id": "q05_routing_key_optional",
+      "covers": "Q05",
+      "topic": "order.created",
+      "routing_key": "",
+      "expect_code": "OK"
+    },
+    {
+      "id": "q05_routing_key_ok",
+      "covers": "Q05",
+      "topic": "order.created",
+      "routing_key": "cn.hangzhou",
+      "expect_code": "OK"
+    },
+    {
+      "id": "q05_routing_key_too_long",
+      "covers": "Q05,Q17",
+      "topic": "order.created",
+      "routing_key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "q06_tag_optional",
+      "covers": "Q06",
+      "topic": "order.created",
+      "tag": "",
+      "expect_code": "OK"
+    },
+    {
+      "id": "q06_tag_with_routing_key",
+      "covers": "Q06",
+      "topic": "order.created",
+      "routing_key": "cn.hangzhou",
+      "tag": "vip",
+      "expect_code": "OK"
+    },
+    {
+      "id": "q07_empty_attr_key",
+      "covers": "Q07,Q17",
+      "topic": "order.created",
+      "attrs": {"": "v"},
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "q07_too_many_attrs",
+      "covers": "Q07,Q17",
+      "topic": "order.created",
+      "attrs": {
+        "a1": "v", "a2": "v", "a3": "v", "a4": "v", "a5": "v", "a6": "v", "a7": "v", "a8": "v",
+        "a9": "v", "a10": "v", "a11": "v", "a12": "v", "a13": "v", "a14": "v", "a15": "v", "a16": "v",
+        "a17": "v", "a18": "v", "a19": "v", "a20": "v", "a21": "v", "a22": "v", "a23": "v", "a24": "v",
+        "a25": "v", "a26": "v", "a27": "v", "a28": "v", "a29": "v", "a30": "v", "a31": "v", "a32": "v",
+        "a33": "v"
+      },
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "q07_dup_key_overwrites",
+      "covers": "Q07",
+      "topic": "order.created",
+      "attrs": {"k": "v1", "k": "v2"},
+      "expect_code": "OK"
+    }
+  ],
+  "delay_cases": [
+    {
+      "id": "q08_zero_immediate",
+      "covers": "Q08",
+      "delay_mills": 0,
+      "expect_truncated": 0
+    },
+    {
+      "id": "q08_negative_immediate",
+      "covers": "Q08",
+      "delay_mills": -5,
+      "expect_truncated": 0
+    },
+    {
+      "id": "q08_normal",
+      "covers": "Q08",
+      "delay_mills": 1500,
+      "expect_truncated": 1500
+    },
+    {
+      "id": "q08_over_max_truncated",
+      "covers": "Q08",
+      "delay_mills": 604800001,
+      "expect_truncated": 604800000
+    },
+    {
+      "id": "q08_exactly_max",
+      "covers": "Q08",
+      "delay_mills": 604800000,
+      "expect_truncated": 604800000
+    }
+  ],
+  "id_cases": [
+    {
+      "id": "q03_valid",
+      "covers": "Q03",
+      "message_id": "msg-1",
+      "expect_valid": true
+    },
+    {
+      "id": "q03_empty",
+      "covers": "Q03",
+      "message_id": "",
+      "expect_valid": false
+    },
+    {
+      "id": "q03_bad_char",
+      "covers": "Q03",
+      "message_id": "msg 1",
+      "expect_valid": false
+    },
+    {
+      "id": "q03_too_long",
+      "covers": "Q03",
+      "message_id": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "expect_valid": false
+    },
+    {
+      "id": "q03_generated_not_empty",
+      "covers": "Q03",
+      "message_id": "",
+      "expect_generated": true
+    }
+  ],
+  "batch_cases": [
+    {
+      "id": "q11_empty_list",
+      "covers": "Q11,Q17",
+      "count": 0,
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "q11_over_limit",
+      "covers": "Q11,Q17",
+      "count": 101,
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "q11_ok",
+      "covers": "Q11",
+      "count": 3,
+      "expect_code": "OK"
+    },
+    {
+      "id": "q11_exactly_limit",
+      "covers": "Q11",
+      "count": 100,
+      "expect_code": "OK"
+    }
+  ],
+  "state_cases": [
+    {
+      "id": "q13_reliant_stored_before_send",
+      "covers": "Q13,Q14",
+      "message_type": "2",
+      "expect_initial_status": "PENDING",
+      "expect_after_send_status": "SENT"
+    },
+    {
+      "id": "q13_rapid_not_stored",
+      "covers": "Q13,Q14",
+      "message_type": "0",
+      "expect_initial_status": "",
+      "expect_after_send_status": ""
+    },
+    {
+      "id": "q14_pending_to_sent",
+      "covers": "Q14",
+      "from": "PENDING",
+      "to": "SENT",
+      "expect_valid": true
+    },
+    {
+      "id": "q14_pending_to_failed",
+      "covers": "Q14",
+      "from": "PENDING",
+      "to": "FAILED",
+      "expect_valid": true
+    },
+    {
+      "id": "q14_failed_to_pending",
+      "covers": "Q14,Q15",
+      "from": "FAILED",
+      "to": "PENDING",
+      "expect_valid": true
+    },
+    {
+      "id": "q14_sent_to_pending_invalid",
+      "covers": "Q14,Q17",
+      "from": "SENT",
+      "to": "PENDING",
+      "expect_valid": false
+    },
+    {
+      "id": "q14_sent_to_failed_invalid",
+      "covers": "Q14,Q17",
+      "from": "SENT",
+      "to": "FAILED",
+      "expect_valid": false
+    },
+    {
+      "id": "q15_retry_limit",
+      "covers": "Q15",
+      "try_count": 6,
+      "expect_retry_allowed": false
+    },
+    {
+      "id": "q15_retry_allowed",
+      "covers": "Q15",
+      "try_count": 4,
+      "expect_retry_allowed": true
+    },
+    {
+      "id": "q16_idempotent_send",
+      "covers": "Q16",
+      "action": "send_twice_same_id",
+      "expect_queue_size": 1,
+      "expect_code": "OK"
+    }
+  ],
+  "consume_cases": [
+    {
+      "id": "q12_filter_by_topic",
+      "covers": "Q12",
+      "action": "consume_by_topic",
+      "expect_count": 1
+    },
+    {
+      "id": "q12_filter_by_tag",
+      "covers": "Q12",
+      "action": "consume_by_tag",
+      "expect_count": 1
+    },
+    {
+      "id": "q12_empty_queue",
+      "covers": "Q12",
+      "action": "consume_empty",
+      "expect_count": 0
+    },
+    {
+      "id": "q12_removed_after_consume",
+      "covers": "Q12",
+      "action": "consume_twice",
+      "expect_count": 0
+    },
+    {
+      "id": "q19_confirm_idempotent",
+      "covers": "Q19",
+      "action": "confirm_twice",
+      "expect_code": "OK"
+    },
+    {
+      "id": "q19_confirmed_not_consumed_again",
+      "covers": "Q19",
+      "action": "confirm_then_consume",
+      "expect_count": 0
+    },
+    {
+      "id": "q20_capacity_exceeded",
+      "covers": "Q20,Q17",
+      "action": "capacity_exceeded",
+      "expect_code": "QUOTA_EXCEEDED"
+    },
+    {
+      "id": "q20_consume_frees_space",
+      "covers": "Q20",
+      "action": "consume_then_send",
+      "expect_code": "OK"
+    }
+  ],
+  "defaults_case": {
+    "covers": "Q01,Q02,Q04,Q05,Q06,Q07,Q08,Q09,Q10,Q11,Q17,Q18",
+    "title": "抽象接口与默认值",
+    "expect_methods": ["send", "send_batch", "consume", "ack", "retry"],
+    "default_message_type": "0",
+    "max_delay_mills": 604800000,
+    "max_batch_size": 100,
+    "max_attrs": 32,
+    "max_retry": 5,
+    "max_queue_size": 0,
+    "expect_message_fields": [
+      "message_id",
+      "topic",
+      "routing_key",
+      "tag",
+      "attrs",
+      "delay_mills",
+      "message_type"
+    ],
+    "expect_codes": [
+      "OK",
+      "INVALID_PARAM",
+      "INVALID_TOPIC",
+      "INVALID_MESSAGE_TYPE",
+      "SERIALIZE_FAILED",
+      "DELIVERY_FAILED",
+      "QUOTA_EXCEEDED",
+      "UNAVAILABLE",
+      "INTERNAL"
+    ]
+  }
+}
