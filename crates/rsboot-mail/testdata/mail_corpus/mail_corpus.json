@@ -1,0 +1,771 @@
+{
+  "version": "1.0",
+  "name": "家族邮件语料",
+  "description": "同一输入 → 同一校验结果 / 同一错误码 / 同一渲染。语义基准：家族规范 MAIL-BEHAVIOR.md 的 I01~I20。",
+  "semantics": "mail-v1",
+  "address_cases": [
+    {
+      "id": "i02_valid",
+      "covers": "I02",
+      "address": "alice@example.com",
+      "expect_valid": true
+    },
+    {
+      "id": "i02_tag",
+      "covers": "I02",
+      "address": "alice.smith+tag@example.co.uk",
+      "expect_valid": true
+    },
+    {
+      "id": "i02_upper",
+      "covers": "I02",
+      "address": "ALICE@EXAMPLE.COM",
+      "expect_valid": true
+    },
+    {
+      "id": "i02_no_at",
+      "covers": "I02,I14",
+      "address": "aliceexample.com",
+      "expect_valid": false
+    },
+    {
+      "id": "i02_two_at",
+      "covers": "I02,I14",
+      "address": "a@b@example.com",
+      "expect_valid": false
+    },
+    {
+      "id": "i02_empty_local",
+      "covers": "I02,I14",
+      "address": "@example.com",
+      "expect_valid": false
+    },
+    {
+      "id": "i02_empty_domain",
+      "covers": "I02,I14",
+      "address": "alice@",
+      "expect_valid": false
+    },
+    {
+      "id": "i02_no_dot_domain",
+      "covers": "I02,I14",
+      "address": "alice@example",
+      "expect_valid": false
+    },
+    {
+      "id": "i02_empty",
+      "covers": "I02,I14",
+      "address": "",
+      "expect_valid": false
+    },
+    {
+      "id": "i02_space",
+      "covers": "I02",
+      "address": "  alice@example.com  ",
+      "expect_valid": true
+    }
+  ],
+  "build_cases": [
+    {
+      "id": "i01_minimal",
+      "covers": "I01,I08,I14",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "expect_code": "OK",
+      "expect_content_type": "TEXT"
+    },
+    {
+      "id": "i08_html",
+      "covers": "I08",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s",
+      "html": "<p>x</p>",
+      "expect_code": "OK",
+      "expect_content_type": "HTML"
+    },
+    {
+      "id": "i08_both",
+      "covers": "I08",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "html": "<p>x</p>",
+      "expect_code": "OK",
+      "expect_content_type": "HTML"
+    },
+    {
+      "id": "i08_no_content",
+      "covers": "I08,I14",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s",
+      "expect_code": "INVALID_CONTENT"
+    },
+    {
+      "id": "i01_no_from",
+      "covers": "I01,I14",
+      "from": "",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "expect_code": "INVALID_ADDRESS"
+    },
+    {
+      "id": "i01_no_recipient",
+      "covers": "I01,I14",
+      "from": "a@example.com",
+      "to": [],
+      "cc": [],
+      "bcc": [],
+      "subject": "s",
+      "text": "t",
+      "expect_code": "INVALID_ADDRESS"
+    },
+    {
+      "id": "i01_cc_only",
+      "covers": "I01",
+      "from": "a@example.com",
+      "to": [],
+      "cc": [
+        "c@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "expect_code": "OK"
+    },
+    {
+      "id": "i03_too_many",
+      "covers": "I03,I14",
+      "from": "a@example.com",
+      "to": [
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "expect_code": "TOO_MANY_RECIPIENTS"
+    },
+    {
+      "id": "i03_exactly_100",
+      "covers": "I03",
+      "from": "a@example.com",
+      "to": [
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com",
+        "x@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "expect_code": "OK"
+    },
+    {
+      "id": "i05_body_too_large",
+      "covers": "I05,I14",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s",
+      "text_repeat": "x",
+      "text_count": 1048577,
+      "expect_code": "BODY_TOO_LARGE"
+    },
+    {
+      "id": "i05_body_exactly_limit",
+      "covers": "I05",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s",
+      "text_repeat": "x",
+      "text_count": 1048576,
+      "expect_code": "OK"
+    },
+    {
+      "id": "i06_too_many_attachments",
+      "covers": "I06,I14",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "attachment_count": 11,
+      "expect_code": "TOO_MANY_ATTACHMENTS"
+    },
+    {
+      "id": "i06_exactly_10",
+      "covers": "I06",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "attachment_count": 10,
+      "expect_code": "OK"
+    },
+    {
+      "id": "i07_attachment_too_large",
+      "covers": "I07,I14",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "attachment_count": 1,
+      "attachment_size": 10485761,
+      "expect_code": "ATTACHMENT_TOO_LARGE"
+    },
+    {
+      "id": "i07_attachment_exactly_limit",
+      "covers": "I07",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "attachment_count": 1,
+      "attachment_size": 10485760,
+      "expect_code": "OK"
+    },
+    {
+      "id": "i09_newline_in_subject",
+      "covers": "I09,I14",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s\r\nBcc: x@example.com",
+      "text": "t",
+      "expect_code": "HEADER_INJECTION"
+    },
+    {
+      "id": "i09_newline_in_to",
+      "covers": "I09,I14",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com\nc@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "expect_code": "HEADER_INJECTION"
+    },
+    {
+      "id": "i09_newline_in_from",
+      "covers": "I09,I14",
+      "from": "a@example.com\r",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "expect_code": "HEADER_INJECTION"
+    },
+    {
+      "id": "i09_tab_ok",
+      "covers": "I09",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com"
+      ],
+      "subject": "s\t",
+      "text": "t",
+      "expect_code": "OK"
+    },
+    {
+      "id": "i02_invalid_recipient",
+      "covers": "I02,I14",
+      "from": "a@example.com",
+      "to": [
+        "bad-address"
+      ],
+      "subject": "s",
+      "text": "t",
+      "expect_code": "INVALID_ADDRESS"
+    },
+    {
+      "id": "i12_merged_order",
+      "covers": "I12",
+      "from": "a@example.com",
+      "to": [
+        "t1@example.com"
+      ],
+      "cc": [
+        "c1@example.com"
+      ],
+      "bcc": [
+        "b1@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "expect_code": "OK",
+      "expect_merged": [
+        "t1@example.com",
+        "c1@example.com",
+        "b1@example.com"
+      ]
+    },
+    {
+      "id": "i01_blank_recipient_ignored",
+      "covers": "I01",
+      "from": "a@example.com",
+      "to": [
+        "  ",
+        "t1@example.com"
+      ],
+      "subject": "s",
+      "text": "t",
+      "expect_code": "OK",
+      "expect_merged": [
+        "t1@example.com"
+      ]
+    },
+    {
+      "id": "i04_subject_truncated",
+      "covers": "I04",
+      "from": "a@example.com",
+      "to": [
+        "b@example.com"
+      ],
+      "subject_repeat": "s",
+      "subject_count": 300,
+      "text": "t",
+      "expect_code": "OK",
+      "expect_subject_length": 255
+    }
+  ],
+  "template_cases": [
+    {
+      "id": "i10_replace",
+      "covers": "I10",
+      "template": "Hello {name}, order {id} ready",
+      "params": {
+        "name": "Alice",
+        "id": "A1"
+      },
+      "expect": "Hello Alice, order A1 ready"
+    },
+    {
+      "id": "i10_missing_kept",
+      "covers": "I10",
+      "template": "Hello {name}, {other}",
+      "params": {
+        "name": "Alice"
+      },
+      "expect": "Hello Alice, {other}"
+    },
+    {
+      "id": "i10_no_params",
+      "covers": "I10",
+      "template": "Hello {name}",
+      "params": {},
+      "expect": "Hello {name}"
+    },
+    {
+      "id": "i10_empty_value",
+      "covers": "I10",
+      "template": "Hello {name}",
+      "params": {
+        "name": ""
+      },
+      "expect": "Hello "
+    },
+    {
+      "id": "i11_escape",
+      "covers": "I11",
+      "raw": "<a href=\"x\">&'</a>",
+      "expect": "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;"
+    },
+    {
+      "id": "i11_escape_amp_first",
+      "covers": "I11",
+      "raw": "a&b<c",
+      "expect": "a&amp;b&lt;c"
+    },
+    {
+      "id": "i11_plain",
+      "covers": "I11",
+      "raw": "plain text",
+      "expect": "plain text"
+    }
+  ],
+  "result_cases": [
+    {
+      "id": "i13_success",
+      "covers": "I13",
+      "action": "success",
+      "expect_status": "SUCCESS"
+    },
+    {
+      "id": "i13_failed",
+      "covers": "I13",
+      "action": "failed",
+      "expect_status": "FAILED"
+    },
+    {
+      "id": "i15_duplicated",
+      "covers": "I13,I15",
+      "action": "duplicated",
+      "idempotent_key": "k1",
+      "expect_status": "SKIPPED",
+      "expect_code": "DUPLICATED"
+    },
+    {
+      "id": "i15_empty_key_sends",
+      "covers": "I15",
+      "action": "success",
+      "idempotent_key": "",
+      "expect_status": "SUCCESS"
+    },
+    {
+      "id": "i15_key_too_long",
+      "covers": "I15,I20",
+      "action": "build",
+      "idempotent_key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "expect_code": "INVALID_IDEMPOTENT_KEY"
+    },
+    {
+      "id": "i14_smtp_rejected",
+      "covers": "I14",
+      "action": "smtp_rejected",
+      "expect_code": "SMTP_REJECTED"
+    },
+    {
+      "id": "i14_smtp_unavailable",
+      "covers": "I14",
+      "action": "smtp_unavailable",
+      "expect_code": "SMTP_UNAVAILABLE"
+    },
+    {
+      "id": "i17_rate_limited",
+      "covers": "I17,I20",
+      "action": "rate_limited",
+      "expect_code": "RATE_LIMITED"
+    },
+    {
+      "id": "i18_batch_partial",
+      "covers": "I18",
+      "action": "batch_partial",
+      "expect_status": "FAILED",
+      "expect_success_count": 1,
+      "expect_failed_count": 1
+    },
+    {
+      "id": "i18_batch_all_ok",
+      "covers": "I18",
+      "action": "batch_all",
+      "expect_status": "SUCCESS",
+      "expect_success_count": 2,
+      "expect_failed_count": 0
+    }
+  ],
+  "render_cases": [
+    {
+      "id": "i19_password_masked",
+      "covers": "I19",
+      "params": {
+        "password": "s3cret"
+      },
+      "expect_render": "password=***"
+    },
+    {
+      "id": "i19_token_masked",
+      "covers": "I19",
+      "params": {
+        "Token": "t"
+      },
+      "expect_render": "Token=***"
+    },
+    {
+      "id": "i19_normal_kept",
+      "covers": "I19",
+      "params": {
+        "name": "n"
+      },
+      "expect_render": "name=n"
+    }
+  ],
+  "defaults_case": {
+    "covers": "I03,I04,I05,I06,I07,I15,I16,I17,I19,I20",
+    "max_recipients": 100,
+    "max_subject_length": 255,
+    "max_body_bytes": 1048576,
+    "max_attachments": 10,
+    "max_attachment_bytes": 10485760,
+    "max_idempotent_key_length": 128,
+    "max_retries": 5,
+    "max_rate_per_minute": 10000,
+    "default_retries": 0,
+    "sensitive_keys": [
+      "password",
+      "secret",
+      "token",
+      "apikey",
+      "api_key"
+    ],
+    "expect_codes": [
+      "INVALID_ADDRESS",
+      "INVALID_CONTENT",
+      "HEADER_INJECTION",
+      "TOO_MANY_RECIPIENTS",
+      "TOO_MANY_ATTACHMENTS",
+      "ATTACHMENT_TOO_LARGE",
+      "BODY_TOO_LARGE",
+      "SMTP_REJECTED",
+      "SMTP_UNAVAILABLE",
+      "DUPLICATED",
+      "INTERNAL",
+      "INVALID_IDEMPOTENT_KEY",
+      "RATE_LIMITED"
+    ],
+    "expect_statuses": [
+      "SUCCESS",
+      "FAILED",
+      "SKIPPED"
+    ],
+    "expect_content_types": [
+      "TEXT",
+      "HTML"
+    ]
+  },
+  "retry_cases": [
+    {
+      "id": "i16_zero",
+      "covers": "I16",
+      "retries": 0,
+      "expect_retries": 0
+    },
+    {
+      "id": "i16_negative",
+      "covers": "I16",
+      "retries": -2,
+      "expect_retries": 0
+    },
+    {
+      "id": "i16_normal",
+      "covers": "I16",
+      "retries": 3,
+      "expect_retries": 3
+    },
+    {
+      "id": "i16_over",
+      "covers": "I16",
+      "retries": 99,
+      "expect_retries": 5
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+[package]
+name = "rsboot-mail"
+version = "0.1.0"
+edition = "2021"
+description = "Rust 家族的 邮件发送统一抽象：校验/模板/转义/幂等/频率限制/批量汇总（对齐家族 MAIL-BEHAVIOR 规范 I01~I20）"
+license = "Apache-2.0"
+
+[dependencies]
+
+[dev-dependencies]
+serde_json = "1"
