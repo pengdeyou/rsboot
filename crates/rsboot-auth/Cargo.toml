@@ -1,0 +1,19 @@
+[package]
+name = "rsboot-auth"
+version = "0.1.0-alpha.1"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT OR Apache-2.0"
+description = "The auth unified abstraction for rsboot: token scheme rules, HS256 signing, authorization, client auth."
+repository = "https://github.com/pengdeyou/rsboot"
+
+# HS256 签名与 PBKDF2 口令哈希需要 HMAC-SHA256 ✓ —— 用**官方 crate** ✓（允许三方依赖 ✓）
+[dependencies]
+hmac = "0.13"
+sha2 = "0.11"
+base64 = "0.22"
+# 盐必须**不可预测** ✓ —— 用官方随机源 ✓（不用时间戳伪随机 ✓）
+getrandom = "0.2"
+
+[dev-dependencies]
+serde_json = "1"

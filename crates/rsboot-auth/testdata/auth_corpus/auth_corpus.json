@@ -1,0 +1,606 @@
+{
+  "version": "1.0",
+  "name": "家族认证授权语料",
+  "description": "同一输入 → 同一前缀判定 / 同一错误码 / 同一缓存键 / 同一身份字段。语义基准：家族规范 AUTH-BEHAVIOR.md 的 A01~A20。",
+  "semantics": "auth-v1",
+  "scheme_cases": [
+    {
+      "id": "a02_bearer_lower",
+      "covers": "A02",
+      "header": "bearer abc.def.ghi",
+      "expect_scheme": "bearer",
+      "expect_token": "abc.def.ghi"
+    },
+    {
+      "id": "a02_bearer_mixed",
+      "covers": "A02",
+      "header": "BeArEr abc.def.ghi",
+      "expect_scheme": "bearer",
+      "expect_token": "abc.def.ghi"
+    },
+    {
+      "id": "a02_bearer_upper",
+      "covers": "A02",
+      "header": "BEARER abc.def.ghi",
+      "expect_scheme": "bearer",
+      "expect_token": "abc.def.ghi"
+    },
+    {
+      "id": "a02_crypto_lower",
+      "covers": "A02",
+      "header": "crypto Zm9vYmFy",
+      "expect_scheme": "crypto",
+      "expect_token": "Zm9vYmFy"
+    },
+    {
+      "id": "a02_crypto_mixed",
+      "covers": "A02",
+      "header": "Crypto Zm9vYmFy",
+      "expect_scheme": "crypto",
+      "expect_token": "Zm9vYmFy"
+    },
+    {
+      "id": "a02_exact_prefix_no_space",
+      "covers": "A02",
+      "header": "bearer",
+      "expect_scheme": "",
+      "expect_token": ""
+    },
+    {
+      "id": "a02_prefix_with_trailing_space_only",
+      "covers": "A02",
+      "header": "bearer ",
+      "expect_scheme": "",
+      "expect_token": ""
+    },
+    {
+      "id": "a02_bare_token",
+      "covers": "A02",
+      "header": "abc.def.ghi",
+      "expect_scheme": "",
+      "expect_token": ""
+    },
+    {
+      "id": "a02_unknown_scheme",
+      "covers": "A02,A15",
+      "header": "basic dXNlcjpwYXNz",
+      "expect_scheme": "",
+      "expect_token": ""
+    },
+    {
+      "id": "a02_trimmed",
+      "covers": "A02,A13",
+      "header": "  bearer abc.def.ghi  ",
+      "expect_scheme": "bearer",
+      "expect_token": "abc.def.ghi"
+    },
+    {
+      "id": "a02_empty",
+      "covers": "A02,A13,A15",
+      "header": "",
+      "expect_scheme": "",
+      "expect_token": ""
+    }
+  ],
+  "secret_cases": [
+    {
+      "id": "a03_too_short",
+      "covers": "A03",
+      "secret": "short",
+      "expect_valid": false
+    },
+    {
+      "id": "a03_exactly_32",
+      "covers": "A03",
+      "secret": "01234567890123456789012345678901",
+      "expect_valid": true
+    },
+    {
+      "id": "a03_exactly_31",
+      "covers": "A03",
+      "secret": "0123456789012345678901234567890",
+      "expect_valid": false
+    },
+    {
+      "id": "a03_long",
+      "covers": "A03",
+      "secret": "0123456789012345678901234567890123456789",
+      "expect_valid": true
+    },
+    {
+      "id": "a03_empty",
+      "covers": "A03",
+      "secret": "",
+      "expect_valid": false
+    },
+    {
+      "id": "a03_multibyte_bytes_counted",
+      "covers": "A03",
+      "secret": "中中中中中中中中中中中中中中",
+      "expect_valid": true
+    },
+    {
+      "id": "a03_multibyte_too_short",
+      "covers": "A03,A15",
+      "secret": "中中中中中中中中中中",
+      "expect_valid": false
+    }
+  ],
+  "client_cases": [
+    {
+      "id": "a09_basic_ok",
+      "covers": "A09",
+      "header": "Basic Y2xpZW50OnNlY3JldA==",
+      "expect_client_id": "client",
+      "expect_secret": "secret",
+      "expect_valid": true
+    },
+    {
+      "id": "a09_basic_percent_encoded",
+      "covers": "A09",
+      "header": "Basic%20Y2xpZW50OnNlY3JldA==",
+      "expect_client_id": "client",
+      "expect_secret": "secret",
+      "expect_valid": true
+    },
+    {
+      "id": "a09_basic_no_colon",
+      "covers": "A09,A15",
+      "header": "Basic Y2xpZW50",
+      "expect_client_id": "",
+      "expect_secret": "",
+      "expect_valid": false
+    },
+    {
+      "id": "a09_basic_empty_client",
+      "covers": "A09,A15",
+      "header": "Basic OnNlY3JldA==",
+      "expect_client_id": "",
+      "expect_secret": "",
+      "expect_valid": false
+    },
+    {
+      "id": "a09_not_basic",
+      "covers": "A09,A15",
+      "header": "Bearer abc",
+      "expect_client_id": "",
+      "expect_secret": "",
+      "expect_valid": false
+    },
+    {
+      "id": "a09_bad_base64",
+      "covers": "A09,A15",
+      "header": "Basic !!!not-base64!!!",
+      "expect_client_id": "",
+      "expect_secret": "",
+      "expect_valid": false
+    }
+  ],
+  "key_cases": [
+    {
+      "id": "a08_with_tenant",
+      "covers": "A08",
+      "tenant_id": "t1",
+      "user_id": "u1",
+      "access_token": "tok123",
+      "single": false,
+      "expect_key": "t1:j:token::token:state:tok123"
+    },
+    {
+      "id": "a08_no_tenant",
+      "covers": "A08",
+      "tenant_id": "",
+      "user_id": "u1",
+      "access_token": "tok123",
+      "single": false,
+      "expect_key": "j:token::token:state:tok123"
+    },
+    {
+      "id": "a08_single_mode",
+      "covers": "A08",
+      "tenant_id": "t1",
+      "user_id": "u1",
+      "access_token": "tok123",
+      "single": true,
+      "expect_key": "t1:j:token::token:state:u1"
+    },
+    {
+      "id": "a08_single_no_tenant",
+      "covers": "A08",
+      "tenant_id": "",
+      "user_id": "u1",
+      "access_token": "tok123",
+      "single": true,
+      "expect_key": "j:token::token:state:u1"
+    }
+  ],
+  "issue_cases": [
+    {
+      "id": "a05_issue_access",
+      "covers": "A05,A19",
+      "token_type": "access_token",
+      "expect_token_type": "access_token",
+      "expect_has_iat": true,
+      "expect_has_exp": true
+    },
+    {
+      "id": "a05_issue_refresh",
+      "covers": "A05,A19",
+      "token_type": "refresh_token",
+      "expect_token_type": "refresh_token",
+      "expect_has_iat": true,
+      "expect_has_exp": true
+    }
+  ],
+  "verify_cases": [
+    {
+      "id": "a06_valid_access",
+      "covers": "A06,A07",
+      "action": "issue_then_verify",
+      "token_type": "access_token",
+      "expect_code": "OK",
+      "expect_user_id": "u1",
+      "expect_tenant_id": "t1",
+      "expect_account": "alice"
+    },
+    {
+      "id": "a06_tampered_signature",
+      "covers": "A04,A06,A15",
+      "action": "tamper_signature",
+      "token_type": "access_token",
+      "expect_code": "INVALID_SIGNATURE",
+      "expect_principal_null": true
+    },
+    {
+      "id": "a06_tampered_payload",
+      "covers": "A04,A06,A15",
+      "action": "tamper_payload",
+      "token_type": "access_token",
+      "expect_code": "INVALID_SIGNATURE",
+      "expect_principal_null": true
+    },
+    {
+      "id": "a06_expired",
+      "covers": "A06,A15",
+      "action": "expire",
+      "token_type": "access_token",
+      "expect_code": "EXPIRED",
+      "expect_principal_null": true
+    },
+    {
+      "id": "a06_not_yet_valid",
+      "covers": "A06,A15",
+      "action": "not_yet_valid",
+      "token_type": "access_token",
+      "expect_code": "NOT_YET_VALID",
+      "expect_principal_null": true
+    },
+    {
+      "id": "a06_invalid_issuer",
+      "covers": "A06,A15",
+      "action": "wrong_issuer",
+      "token_type": "access_token",
+      "expect_code": "INVALID_ISSUER",
+      "expect_principal_null": true
+    },
+    {
+      "id": "a06_invalid_audience",
+      "covers": "A06,A15",
+      "action": "wrong_audience",
+      "token_type": "access_token",
+      "expect_code": "INVALID_AUDIENCE",
+      "expect_principal_null": true
+    },
+    {
+      "id": "a06_malformed",
+      "covers": "A04,A06,A15",
+      "action": "malformed",
+      "token_type": "access_token",
+      "expect_code": "INVALID_TOKEN",
+      "expect_principal_null": true
+    },
+    {
+      "id": "a06_two_segments",
+      "covers": "A04,A06,A15",
+      "action": "two_segments",
+      "token_type": "access_token",
+      "expect_code": "INVALID_TOKEN",
+      "expect_principal_null": true
+    },
+    {
+      "id": "a06_wrong_type",
+      "covers": "A19,A15",
+      "action": "verify_as_refresh",
+      "token_type": "access_token",
+      "expect_code": "INVALID_TOKEN",
+      "expect_principal_null": true
+    },
+    {
+      "id": "a17_revoked",
+      "covers": "A17,A15",
+      "action": "revoke_then_verify",
+      "token_type": "access_token",
+      "expect_code": "INVALID_SIGNATURE",
+      "expect_principal_null": true
+    },
+    {
+      "id": "a18_refresh_returns_access",
+      "covers": "A18",
+      "action": "refresh",
+      "token_type": "refresh_token",
+      "expect_code": "OK",
+      "expect_user_id": "u1",
+      "expect_tenant_id": "t1",
+      "expect_account": "alice"
+    },
+    {
+      "id": "a18_access_cannot_refresh",
+      "covers": "A18,A15",
+      "action": "refresh_with_access",
+      "token_type": "access_token",
+      "expect_code": "INVALID_TOKEN",
+      "expect_principal_null": true
+    }
+  ],
+  "authz_cases": [
+    {
+      "id": "a11_has_role_hit",
+      "covers": "A11",
+      "role_name": "admin,user",
+      "expr": "hasRole('admin')",
+      "expect_allowed": true
+    },
+    {
+      "id": "a11_has_role_substring",
+      "covers": "A11",
+      "role_name": "superadmin",
+      "expr": "hasRole('admin')",
+      "expect_allowed": true
+    },
+    {
+      "id": "a11_has_role_multi",
+      "covers": "A11",
+      "role_name": "guest,editor",
+      "expr": "hasRole('admin','editor')",
+      "expect_allowed": true
+    },
+    {
+      "id": "a11_has_role_miss",
+      "covers": "A11,A15",
+      "role_name": "guest",
+      "expr": "hasRole('admin')",
+      "expect_allowed": false
+    },
+    {
+      "id": "a11_has_role_empty_role",
+      "covers": "A11,A15",
+      "role_name": "",
+      "expr": "hasRole('admin')",
+      "expect_allowed": false
+    },
+    {
+      "id": "a11_permit_all",
+      "covers": "A11",
+      "role_name": "",
+      "expr": "permitAll",
+      "expect_allowed": true
+    },
+    {
+      "id": "a11_unknown_expr",
+      "covers": "A11,A15",
+      "role_name": "admin",
+      "expr": "hasMagic('x')",
+      "expect_allowed": false
+    },
+    {
+      "id": "a11_case_sensitive",
+      "covers": "A11,A15",
+      "role_name": "admin",
+      "expr": "hasrole('admin')",
+      "expect_allowed": false
+    },
+    {
+      "id": "a12_admin_substring",
+      "covers": "A12",
+      "role_name": "superadmin",
+      "expect_admin": true
+    },
+    {
+      "id": "a12_admin_exact",
+      "covers": "A12",
+      "role_name": "admin",
+      "expect_admin": true
+    },
+    {
+      "id": "a12_admin_case_sensitive",
+      "covers": "A12,A15",
+      "role_name": "ADMIN",
+      "expect_admin": false
+    },
+    {
+      "id": "a12_admin_empty",
+      "covers": "A12,A15",
+      "role_name": "",
+      "expect_admin": false
+    }
+  ],
+  "exempt_cases": [
+    {
+      "id": "a14_exact_prefix",
+      "covers": "A14",
+      "path": "/health",
+      "exempt": ["/health"],
+      "expect_exempt": true
+    },
+    {
+      "id": "a14_sub_path",
+      "covers": "A14",
+      "path": "/health/live",
+      "exempt": ["/health"],
+      "expect_exempt": true
+    },
+    {
+      "id": "a14_not_matched",
+      "covers": "A14,A15",
+      "path": "/user/list",
+      "exempt": ["/api"],
+      "expect_exempt": false
+    },
+    {
+      "id": "a14_prefix_not_word_boundary",
+      "covers": "A14",
+      "path": "/apixyz",
+      "exempt": ["/api"],
+      "expect_exempt": true
+    },
+    {
+      "id": "a14_no_exempt_list",
+      "covers": "A14,A15",
+      "path": "/health",
+      "exempt": [],
+      "expect_exempt": false
+    },
+    {
+      "id": "a14_case_sensitive",
+      "covers": "A14,A15",
+      "path": "/Health",
+      "exempt": ["/health"],
+      "expect_exempt": false
+    }
+  ],
+  "hash_cases": [
+    {
+      "id": "a16_round_trip",
+      "covers": "A16",
+      "password": "s3cret!",
+      "iterations": 10000,
+      "expect_valid": true,
+      "expect_prefix": "pbkdf2-sha256$"
+    },
+    {
+      "id": "a16_wrong_password",
+      "covers": "A16,A15",
+      "password": "s3cret!",
+      "verify_password": "wrong",
+      "iterations": 10000,
+      "expect_valid": false,
+      "expect_prefix": "pbkdf2-sha256$"
+    },
+    {
+      "id": "a16_iterations_too_low",
+      "covers": "A16,A15",
+      "password": "s3cret!",
+      "iterations": 999,
+      "expect_valid": false,
+      "expect_prefix": ""
+    },
+    {
+      "id": "a16_default_iterations",
+      "covers": "A16",
+      "password": "s3cret!",
+      "iterations": 0,
+      "expect_valid": true,
+      "expect_iterations": 10000,
+      "expect_prefix": "pbkdf2-sha256$"
+    }
+  ],
+  "principal_cases": [
+    {
+      "id": "a07_missing_claims_default",
+      "covers": "A07",
+      "claims": {
+        "user_id": "u1"
+      },
+      "expect_user_id": "u1",
+      "expect_tenant_id": "",
+      "expect_account": "",
+      "expect_role_name": ""
+    },
+    {
+      "id": "a07_no_user_id_uses_minus_one",
+      "covers": "A07",
+      "claims": {
+        "account": "alice"
+      },
+      "expect_user_id": "-1",
+      "expect_account": "alice"
+    },
+    {
+      "id": "a07_all_fields",
+      "covers": "A07",
+      "claims": {
+        "user_id": "u9",
+        "tenant_id": "t9",
+        "account": "bob",
+        "user_name": "Bob",
+        "role_id": "r1",
+        "role_name": "editor",
+        "dept_id": "d1",
+        "client_id": "c1"
+      },
+      "expect_user_id": "u9",
+      "expect_tenant_id": "t9",
+      "expect_account": "bob",
+      "expect_user_name": "Bob",
+      "expect_role_id": "r1",
+      "expect_role_name": "editor",
+      "expect_dept_id": "d1",
+      "expect_client_id": "c1"
+    }
+  ],
+  "client_validity_cases": [
+    {
+      "id": "a10_zero_falls_back",
+      "covers": "A10",
+      "access_token_validity": 0,
+      "refresh_token_validity": 0,
+      "expect_access": 3600,
+      "expect_refresh": 604800
+    },
+    {
+      "id": "a10_negative_falls_back",
+      "covers": "A10",
+      "access_token_validity": -1,
+      "refresh_token_validity": -100,
+      "expect_access": 3600,
+      "expect_refresh": 604800
+    },
+    {
+      "id": "a10_custom",
+      "covers": "A10",
+      "access_token_validity": 120,
+      "refresh_token_validity": 3600,
+      "expect_access": 120,
+      "expect_refresh": 3600
+    }
+  ],
+  "defaults_case": {
+    "covers": "A01,A05,A10,A13,A15,A20",
+    "title": "抽象接口与默认值",
+    "expect_methods": ["issue", "verify", "authorize"],
+    "default_access_token_validity": 3600,
+    "default_refresh_token_validity": 604800,
+    "default_clock_skew_seconds": 30,
+    "default_password_iterations": 10000,
+    "auth_header": "Authorization",
+    "auth_header_alias": "Macro-Auth",
+    "expect_token_cache_prefix": "j:token::token:state:"
+  },
+  "code_set_case": {
+    "covers": "A15",
+    "title": "统一错误码集合",
+    "expect_codes": [
+      "OK",
+      "MISSING_TOKEN",
+      "UNKNOWN_SCHEME",
+      "INVALID_TOKEN",
+      "INVALID_SIGNATURE",
+      "EXPIRED",
+      "NOT_YET_VALID",
+      "INVALID_ISSUER",
+      "INVALID_AUDIENCE",
+      "INVALID_CLIENT",
+      "FORBIDDEN"
+    ]
+  }
+}
