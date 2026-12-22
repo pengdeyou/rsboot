@@ -1,0 +1,11 @@
+[package]
+name = "rsboot-impex"
+version = "0.1.0"
+edition = "2021"
+description = "Rust 家族的 导入导出统一抽象：表头映射、类型转换、必填校验、错误行收集、CSV 导出与脱敏（对齐家族 IMPEX-BEHAVIOR 规范 K01~K20）"
+license = "Apache-2.0"
+
+[dependencies]
+
+[dev-dependencies]
+serde_json = "1"

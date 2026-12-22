@@ -66,6 +66,7 @@ members = [
     "crates/rsboot-scheduler",
     "crates/rsboot-mail",
     "crates/rsboot-social",
+    "crates/rsboot-impex",
     "crates/rsboot-log",
     "crates/rsboot-mq",
     "crates/rsboot-oss",
