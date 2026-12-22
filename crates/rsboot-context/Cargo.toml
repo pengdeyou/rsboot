@@ -1,0 +1,13 @@
+[package]
+name = "rsboot-context"
+version = "0.1.0"
+edition = "2021"
+description = "Rust 家族的 请求上下文统一抽象：键值容器、快照跨线程传递、渲染与脱敏（对齐家族 CONTEXT-BEHAVIOR 规范 E01~E20）"
+license = "Apache-2.0"
+
+[dependencies]
+# 请求 ID 的**不可预测随机源** ✓（E04 ✓ —— 官方随机源 ✓ 不用时间戳伪随机 ✓）
+getrandom = "0.2"
+
+[dev-dependencies]
+serde_json = "1"

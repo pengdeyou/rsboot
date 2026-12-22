@@ -1,0 +1,606 @@
+{
+  "version": "1.0",
+  "name": "家族请求上下文语料",
+  "description": "同一输入 → 同一取值 / 同一清理 / 同一错误码。语义基准：家族规范 CONTEXT-BEHAVIOR.md 的 E01~E20。",
+  "semantics": "context-v1",
+  "key_cases": [
+    {
+      "id": "e02_valid_key",
+      "covers": "E02",
+      "key": "user_id",
+      "expect_code": "OK",
+      "expect_key": "user_id"
+    },
+    {
+      "id": "e02_trimmed_key",
+      "covers": "E02",
+      "key": "  user_id  ",
+      "expect_code": "OK",
+      "expect_key": "user_id"
+    },
+    {
+      "id": "e02_empty_key",
+      "covers": "E02,E18",
+      "key": "",
+      "expect_code": "INVALID_KEY"
+    },
+    {
+      "id": "e02_blank_key",
+      "covers": "E02,E18",
+      "key": "   ",
+      "expect_code": "INVALID_KEY"
+    },
+    {
+      "id": "e02_key_too_long",
+      "covers": "E02,E18",
+      "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "expect_code": "KEY_TOO_LONG"
+    },
+    {
+      "id": "e02_key_exactly_64",
+      "covers": "E02",
+      "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "expect_code": "OK",
+      "expect_key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    },
+    {
+      "id": "e02_key_trim_then_too_long",
+      "covers": "E02,E18",
+      "key": "  kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk  ",
+      "expect_code": "KEY_TOO_LONG"
+    },
+    {
+      "id": "e02_case_sensitive",
+      "covers": "E02,E01",
+      "key": "User_Id",
+      "expect_code": "OK",
+      "expect_key": "User_Id"
+    }
+  ],
+  "value_cases": [
+    {
+      "id": "e03_short_value",
+      "covers": "E03",
+      "key": "k",
+      "value": "hello",
+      "expect_code": "OK",
+      "expect_value": "hello"
+    },
+    {
+      "id": "e03_value_truncated",
+      "covers": "E03",
+      "key": "k",
+      "repeat_char": "v",
+      "repeat_count": 5000,
+      "expect_code": "OK",
+      "expect_value_length": 4096
+    },
+    {
+      "id": "e03_value_exactly_4096",
+      "covers": "E03",
+      "key": "k",
+      "repeat_char": "v",
+      "repeat_count": 4096,
+      "expect_code": "OK",
+      "expect_value_length": 4096
+    },
+    {
+      "id": "e03_value_empty_ok",
+      "covers": "E03,E17",
+      "key": "k",
+      "value": "",
+      "expect_code": "OK",
+      "expect_value": ""
+    }
+  ],
+  "get_cases": [
+    {
+      "id": "e06_missing_key",
+      "covers": "E06",
+      "key": "nope",
+      "expect_value": ""
+    },
+    {
+      "id": "e06_present_key",
+      "covers": "E06",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "key": "a",
+      "expect_value": "1"
+    },
+    {
+      "id": "e07_default_used",
+      "covers": "E07",
+      "key": "nope",
+      "default_value": "fallback",
+      "expect_value": "fallback"
+    },
+    {
+      "id": "e07_default_ignored_when_present",
+      "covers": "E07",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "key": "a",
+      "default_value": "fallback",
+      "expect_value": "1"
+    },
+    {
+      "id": "e08_int_convert",
+      "covers": "E08",
+      "entries": [
+        {
+          "key": "n",
+          "value": "42"
+        }
+      ],
+      "key": "n",
+      "kind": "int",
+      "default_value": "7",
+      "expect_value": "42"
+    },
+    {
+      "id": "e08_int_convert_fail",
+      "covers": "E08",
+      "entries": [
+        {
+          "key": "n",
+          "value": "abc"
+        }
+      ],
+      "key": "n",
+      "kind": "int",
+      "default_value": "7",
+      "expect_value": "7"
+    },
+    {
+      "id": "e08_int_convert_negative",
+      "covers": "E08",
+      "entries": [
+        {
+          "key": "n",
+          "value": "-12"
+        }
+      ],
+      "key": "n",
+      "kind": "int",
+      "default_value": "7",
+      "expect_value": "-12"
+    },
+    {
+      "id": "e08_bool_true",
+      "covers": "E08",
+      "entries": [
+        {
+          "key": "b",
+          "value": "true"
+        }
+      ],
+      "key": "b",
+      "kind": "bool",
+      "default_value": "false",
+      "expect_value": "true"
+    },
+    {
+      "id": "e08_bool_true_upper",
+      "covers": "E08",
+      "entries": [
+        {
+          "key": "b",
+          "value": "TRUE"
+        }
+      ],
+      "key": "b",
+      "kind": "bool",
+      "default_value": "false",
+      "expect_value": "true"
+    },
+    {
+      "id": "e08_bool_false",
+      "covers": "E08",
+      "entries": [
+        {
+          "key": "b",
+          "value": "false"
+        }
+      ],
+      "key": "b",
+      "kind": "bool",
+      "default_value": "true",
+      "expect_value": "false"
+    },
+    {
+      "id": "e08_bool_other_fails",
+      "covers": "E08",
+      "entries": [
+        {
+          "key": "b",
+          "value": "1"
+        }
+      ],
+      "key": "b",
+      "kind": "bool",
+      "default_value": "true",
+      "expect_value": "true"
+    },
+    {
+      "id": "e08_bool_missing_fails",
+      "covers": "E08",
+      "key": "b",
+      "kind": "bool",
+      "default_value": "false",
+      "expect_value": "false"
+    },
+    {
+      "id": "e05_missing_account",
+      "covers": "E05",
+      "expect_account": "",
+      "expect_tenant": ""
+    },
+    {
+      "id": "e05_special_keys",
+      "covers": "E05",
+      "entries": [
+        {
+          "key": "account_id",
+          "value": "u1"
+        },
+        {
+          "key": "tenant_id",
+          "value": "t1"
+        }
+      ],
+      "expect_account": "u1",
+      "expect_tenant": "t1"
+    },
+    {
+      "id": "e17_empty_value_exists",
+      "covers": "E17",
+      "entries": [
+        {
+          "key": "a",
+          "value": ""
+        }
+      ],
+      "key": "a",
+      "expect_value": ""
+    }
+  ],
+  "op_cases": [
+    {
+      "id": "e09_set_ok",
+      "covers": "E09",
+      "key": "a",
+      "value": "1",
+      "expect_code": "OK"
+    },
+    {
+      "id": "e09_set_overwrites",
+      "covers": "E09,E01",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "key": "a",
+      "value": "2",
+      "expect_code": "OK",
+      "expect_value": "2"
+    },
+    {
+      "id": "e09_set_invalid_key",
+      "covers": "E09,E18",
+      "key": "  ",
+      "value": "1",
+      "expect_code": "INVALID_KEY"
+    },
+    {
+      "id": "e10_remove_idempotent",
+      "covers": "E10",
+      "key": "a",
+      "expect_code": "OK"
+    },
+    {
+      "id": "e10_remove_existing",
+      "covers": "E10",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "key": "a",
+      "expect_code": "OK",
+      "expect_value": ""
+    },
+    {
+      "id": "e11_clear_ok",
+      "covers": "E11",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "expect_code": "OK",
+      "expect_value": ""
+    },
+    {
+      "id": "e11_clear_twice_ok",
+      "covers": "E11",
+      "expect_code": "OK"
+    }
+  ],
+  "snapshot_cases": [
+    {
+      "id": "e12_snapshot_isolated",
+      "covers": "E12",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "mutate_key": "a",
+      "mutate_value": "2",
+      "expect_snapshot_value": "1"
+    },
+    {
+      "id": "e13_restore_overwrites",
+      "covers": "E13",
+      "entries": [
+        {
+          "key": "a",
+          "value": "2"
+        },
+        {
+          "key": "b",
+          "value": "3"
+        }
+      ],
+      "snapshot_entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "expect_render": "a=1"
+    },
+    {
+      "id": "e13_restore_empty_clears",
+      "covers": "E13",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "snapshot_entries": [],
+      "expect_render": ""
+    },
+    {
+      "id": "e16_scope_inherits",
+      "covers": "E16",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "expect_scope_value": "1",
+      "scope_key": "a"
+    },
+    {
+      "id": "e16_scope_write_does_not_leak",
+      "covers": "E16",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "scope_key": "b",
+      "scope_value": "2",
+      "expect_parent_value": ""
+    },
+    {
+      "id": "e16_scope_end_restores_parent",
+      "covers": "E16",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "scope_key": "a",
+      "scope_value": "2",
+      "expect_parent_value": "1"
+    }
+  ],
+  "wrap_cases": [
+    {
+      "id": "e14_capture_at_construction",
+      "covers": "E14",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "mutate_after_capture": {
+        "key": "a",
+        "value": "2"
+      },
+      "expect_body_value": "1",
+      "body_key": "a"
+    },
+    {
+      "id": "e15_restores_after_run",
+      "covers": "E15",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "expect_after_value": "1",
+      "body_key": "a"
+    },
+    {
+      "id": "e15_cleans_after_error",
+      "covers": "E15",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "body_error": true,
+      "expect_after_value": "1",
+      "expect_error_propagated": true,
+      "body_key": "a"
+    },
+    {
+      "id": "e15_body_change_not_leaked",
+      "covers": "E15",
+      "entries": [
+        {
+          "key": "a",
+          "value": "1"
+        }
+      ],
+      "body_key": "a",
+      "body_value": "9",
+      "expect_after_value": "1"
+    }
+  ],
+  "render_cases": [
+    {
+      "id": "e20_render_sorted",
+      "covers": "E20",
+      "entries": [
+        {
+          "key": "b_key",
+          "value": "v2"
+        },
+        {
+          "key": "a_key",
+          "value": "v1"
+        }
+      ],
+      "expect_render": "a_key=v1, b_key=v2"
+    },
+    {
+      "id": "e20_render_empty",
+      "covers": "E20",
+      "entries": [],
+      "expect_render": ""
+    },
+    {
+      "id": "e20_render_format",
+      "covers": "E20",
+      "entries": [
+        {
+          "key": "k",
+          "value": "v"
+        }
+      ],
+      "expect_render": "k=v"
+    },
+    {
+      "id": "e19_sensitive_masked",
+      "covers": "E19",
+      "entries": [
+        {
+          "key": "password",
+          "value": "s3cret"
+        }
+      ],
+      "expect_render": "password=***"
+    },
+    {
+      "id": "e19_sensitive_token_masked",
+      "covers": "E19",
+      "entries": [
+        {
+          "key": "Authorization",
+          "value": "Bearer x"
+        }
+      ],
+      "expect_render": "Authorization=***"
+    },
+    {
+      "id": "e19_sensitive_apikey_masked",
+      "covers": "E19",
+      "entries": [
+        {
+          "key": "api_key",
+          "value": "xx"
+        }
+      ],
+      "expect_render": "api_key=***"
+    },
+    {
+      "id": "e19_non_sensitive_kept",
+      "covers": "E19",
+      "entries": [
+        {
+          "key": "username",
+          "value": "alice"
+        }
+      ],
+      "expect_render": "username=alice"
+    }
+  ],
+  "request_id_cases": [
+    {
+      "id": "e04_generated",
+      "covers": "E04",
+      "expect_length": 32,
+      "expect_hex": true
+    },
+    {
+      "id": "e04_unique",
+      "covers": "E04",
+      "expect_unique_count": 2
+    },
+    {
+      "id": "e04_explicit_kept",
+      "covers": "E04",
+      "request_id": "custom-id",
+      "expect_request_id": "custom-id"
+    }
+  ],
+  "defaults_case": {
+    "covers": "E02,E03,E18,E20",
+    "max_key_length": 64,
+    "max_value_length": 4096,
+    "mask_placeholder": "***",
+    "render_separator": ", ",
+    "render_assign": "=",
+    "expect_codes": [
+      "OK",
+      "INVALID_KEY",
+      "KEY_TOO_LONG",
+      "INTERNAL"
+    ],
+    "expect_sensitive_keys": [
+      "password",
+      "passwd",
+      "pwd",
+      "secret",
+      "token",
+      "apikey",
+      "api_key",
+      "authorization"
+    ]
+  }
+}
