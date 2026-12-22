@@ -1,0 +1,706 @@
+{
+  "version": "1.0",
+  "name": "家族 HTTP 客户端语料",
+  "description": "同一输入 → 同一校验结果 / 同一重试判定 / 同一错误码。语义基准：家族规范 HTTP-CLIENT-BEHAVIOR.md 的 P01~P20。",
+  "semantics": "http-v1",
+  "method_cases": [
+    {
+      "id": "p01_get",
+      "covers": "P01",
+      "method": "get",
+      "expect_normalized": "GET",
+      "expect_standard": true
+    },
+    {
+      "id": "p01_post",
+      "covers": "P01",
+      "method": "POST",
+      "expect_normalized": "POST",
+      "expect_standard": true
+    },
+    {
+      "id": "p01_patch",
+      "covers": "P01",
+      "method": " patch ",
+      "expect_normalized": "PATCH",
+      "expect_standard": true
+    },
+    {
+      "id": "p01_put",
+      "covers": "P01",
+      "method": "put",
+      "expect_normalized": "PUT",
+      "expect_standard": true
+    },
+    {
+      "id": "p01_delete",
+      "covers": "P01",
+      "method": "delete",
+      "expect_normalized": "DELETE",
+      "expect_standard": true
+    },
+    {
+      "id": "p01_head",
+      "covers": "P01",
+      "method": "HEAD",
+      "expect_normalized": "HEAD",
+      "expect_standard": true
+    },
+    {
+      "id": "p01_options",
+      "covers": "P01",
+      "method": "OPTIONS",
+      "expect_normalized": "OPTIONS",
+      "expect_standard": true
+    },
+    {
+      "id": "p01_custom",
+      "covers": "P01",
+      "method": "propfind",
+      "expect_normalized": "PROPFIND",
+      "expect_standard": false
+    }
+  ],
+  "url_cases": [
+    {
+      "id": "p02_valid",
+      "covers": "P02",
+      "url": "https://api.example.com/v1/users",
+      "expect_code": "OK"
+    },
+    {
+      "id": "p02_http_ok",
+      "covers": "P02",
+      "url": "http://api.example.com",
+      "expect_code": "OK"
+    },
+    {
+      "id": "p02_empty",
+      "covers": "P02",
+      "url": "",
+      "expect_code": "INVALID_URL"
+    },
+    {
+      "id": "p02_no_scheme",
+      "covers": "P02",
+      "url": "api.example.com/v1",
+      "expect_code": "INVALID_URL"
+    },
+    {
+      "id": "p02_bad_scheme",
+      "covers": "P02",
+      "url": "ftp://api.example.com",
+      "expect_code": "INVALID_URL"
+    },
+    {
+      "id": "p02_no_host",
+      "covers": "P02",
+      "url": "https:///v1",
+      "expect_code": "INVALID_URL"
+    },
+    {
+      "id": "p02_whitespace",
+      "covers": "P02",
+      "url": "   ",
+      "expect_code": "INVALID_URL"
+    }
+  ],
+  "query_encode_cases": [
+    {
+      "id": "p03_simple",
+      "covers": "P03",
+      "key": "a",
+      "value": "1",
+      "expect": "a=1"
+    },
+    {
+      "id": "p03_space_plus",
+      "covers": "P03",
+      "key": "q",
+      "value": "hello world",
+      "expect": "q=hello+world"
+    },
+    {
+      "id": "p03_unreserved",
+      "covers": "P03",
+      "key": "a-b_c.d~e",
+      "value": "f",
+      "expect": "a-b_c.d~e=f"
+    },
+    {
+      "id": "p03_unsafe",
+      "covers": "P03",
+      "key": "k",
+      "value": "a/b?c&d=e",
+      "expect": "k=a%2Fb%3Fc%26d%3De"
+    },
+    {
+      "id": "p03_empty_value",
+      "covers": "P03",
+      "key": "k",
+      "value": "",
+      "expect": "k="
+    },
+    {
+      "id": "p03_utf8",
+      "covers": "P03",
+      "key": "k",
+      "value": "中",
+      "expect": "k=%E4%B8%AD"
+    },
+    {
+      "id": "p03_plus_in_value",
+      "covers": "P03",
+      "key": "k",
+      "value": "a+b",
+      "expect": "k=a%2Bb"
+    }
+  ],
+  "query_parse_cases": [
+    {
+      "id": "p04_single",
+      "covers": "P04",
+      "query": "a=1",
+      "expect_pairs": [
+        [
+          "a",
+          "1"
+        ]
+      ]
+    },
+    {
+      "id": "p04_repeat_key",
+      "covers": "P04",
+      "query": "a=1&a=2",
+      "expect_pairs": [
+        [
+          "a",
+          "1"
+        ],
+        [
+          "a",
+          "2"
+        ]
+      ]
+    },
+    {
+      "id": "p04_trailing_amp",
+      "covers": "P04",
+      "query": "a=1&",
+      "expect_pairs": [
+        [
+          "a",
+          "1"
+        ]
+      ]
+    },
+    {
+      "id": "p04_empty_segment",
+      "covers": "P04",
+      "query": "&&a=1&&",
+      "expect_pairs": [
+        [
+          "a",
+          "1"
+        ]
+      ]
+    },
+    {
+      "id": "p04_empty_key",
+      "covers": "P04",
+      "query": "=v",
+      "expect_pairs": [
+        [
+          "",
+          "v"
+        ]
+      ]
+    },
+    {
+      "id": "p04_no_equal",
+      "covers": "P04",
+      "query": "a",
+      "expect_pairs": [
+        [
+          "a",
+          ""
+        ]
+      ]
+    },
+    {
+      "id": "p04_empty_query",
+      "covers": "P04",
+      "query": "",
+      "expect_pairs": []
+    },
+    {
+      "id": "p04_plus_is_space",
+      "covers": "P04",
+      "query": "a=1+2",
+      "expect_pairs": [
+        [
+          "a",
+          "1 2"
+        ]
+      ]
+    }
+  ],
+  "header_cases": [
+    {
+      "id": "p05_normalized",
+      "covers": "P05",
+      "name": "Content-Type",
+      "value": "application/json",
+      "expect_name": "content-type",
+      "expect_value": "application/json"
+    },
+    {
+      "id": "p05_trimmed",
+      "covers": "P05",
+      "name": "  X-Key  ",
+      "value": " v ",
+      "expect_name": "x-key",
+      "expect_value": "v"
+    },
+    {
+      "id": "p05_empty_name",
+      "covers": "P05",
+      "name": "   ",
+      "value": "v",
+      "expect_code": "INVALID_HEADER"
+    },
+    {
+      "id": "p06_empty_value_kept",
+      "covers": "P06",
+      "name": "x-key",
+      "value": "",
+      "expect_name": "x-key",
+      "expect_value": ""
+    },
+    {
+      "id": "p06_value_trimmed",
+      "covers": "P06",
+      "name": "x-key",
+      "value": "  a b  ",
+      "expect_name": "x-key",
+      "expect_value": "a b"
+    },
+    {
+      "id": "p07_authorization_masked",
+      "covers": "P07",
+      "name": "Authorization",
+      "value": "Bearer secret",
+      "expect_render": "authorization: ***"
+    },
+    {
+      "id": "p07_cookie_masked",
+      "covers": "P07",
+      "name": "Cookie",
+      "value": "sid=1",
+      "expect_render": "cookie: ***"
+    },
+    {
+      "id": "p07_api_key_masked",
+      "covers": "P07",
+      "name": "X-Api-Key",
+      "value": "k",
+      "expect_render": "x-api-key: ***"
+    },
+    {
+      "id": "p07_normal_kept",
+      "covers": "P07",
+      "name": "Accept",
+      "value": "application/json",
+      "expect_render": "accept: application/json"
+    }
+  ],
+  "build_cases": [
+    {
+      "id": "p08_valid",
+      "covers": "P08",
+      "method": "GET",
+      "url": "https://api.example.com/v1",
+      "expect_code": "OK"
+    },
+    {
+      "id": "p08_invalid_method",
+      "covers": "P08",
+      "method": "  ",
+      "url": "https://api.example.com",
+      "expect_code": "INVALID_METHOD"
+    },
+    {
+      "id": "p08_invalid_url",
+      "covers": "P08",
+      "method": "GET",
+      "url": "ftp://x",
+      "expect_code": "INVALID_URL"
+    },
+    {
+      "id": "p08_body_too_large",
+      "covers": "P08",
+      "method": "POST",
+      "url": "https://api.example.com",
+      "body_repeat": "x",
+      "body_count": 1048577,
+      "expect_code": "BODY_TOO_LARGE"
+    },
+    {
+      "id": "p08_body_exactly_limit",
+      "covers": "P08",
+      "method": "POST",
+      "url": "https://api.example.com",
+      "body_repeat": "x",
+      "body_count": 1048576,
+      "expect_code": "OK"
+    }
+  ],
+  "timeout_cases": [
+    {
+      "id": "p09_default",
+      "covers": "P09",
+      "timeout": 0,
+      "expect_timeout": 30000
+    },
+    {
+      "id": "p10_within_cap",
+      "covers": "P10",
+      "timeout": 600000,
+      "expect_timeout": 600000
+    },
+    {
+      "id": "p10_over_cap",
+      "covers": "P10",
+      "timeout": 900000,
+      "expect_timeout": 600000
+    }
+  ],
+  "retry_cases": [
+    {
+      "id": "p11_default",
+      "covers": "P11",
+      "attempts": 0,
+      "expect_attempts": 3
+    },
+    {
+      "id": "p11_below_one",
+      "covers": "P11",
+      "attempts": -5,
+      "expect_attempts": 1
+    },
+    {
+      "id": "p11_above_ten",
+      "covers": "P11",
+      "attempts": 99,
+      "expect_attempts": 10
+    },
+    {
+      "id": "p11_exactly_one",
+      "covers": "P11",
+      "attempts": 1,
+      "expect_attempts": 1
+    },
+    {
+      "id": "p12_get_idempotent",
+      "covers": "P12",
+      "method": "GET",
+      "expect_retry": true
+    },
+    {
+      "id": "p12_head_idempotent",
+      "covers": "P12",
+      "method": "HEAD",
+      "expect_retry": true
+    },
+    {
+      "id": "p12_put_idempotent",
+      "covers": "P12",
+      "method": "PUT",
+      "expect_retry": true
+    },
+    {
+      "id": "p12_delete_idempotent",
+      "covers": "P12",
+      "method": "DELETE",
+      "expect_retry": true
+    },
+    {
+      "id": "p12_options_idempotent",
+      "covers": "P12",
+      "method": "OPTIONS",
+      "expect_retry": true
+    },
+    {
+      "id": "p12_post_not",
+      "covers": "P12",
+      "method": "POST",
+      "expect_retry": false
+    },
+    {
+      "id": "p12_patch_not",
+      "covers": "P12",
+      "method": "PATCH",
+      "expect_retry": false
+    },
+    {
+      "id": "p13_backoff_cap",
+      "covers": "P13",
+      "backoff": 90000,
+      "expect_backoff": 30000
+    },
+    {
+      "id": "p13_negative",
+      "covers": "P13",
+      "backoff": -100,
+      "expect_backoff": 0
+    }
+  ],
+  "status_cases": [
+    {
+      "id": "p14_ok",
+      "covers": "P14",
+      "status": 200,
+      "expect_class": "success"
+    },
+    {
+      "id": "p14_created",
+      "covers": "P14",
+      "status": 201,
+      "expect_class": "success"
+    },
+    {
+      "id": "p14_redirect",
+      "covers": "P14",
+      "status": 302,
+      "expect_class": "redirect"
+    },
+    {
+      "id": "p14_client_error",
+      "covers": "P14",
+      "status": 404,
+      "expect_class": "client_error"
+    },
+    {
+      "id": "p14_server_error",
+      "covers": "P14",
+      "status": 500,
+      "expect_class": "server_error"
+    },
+    {
+      "id": "p14_informational",
+      "covers": "P14",
+      "status": 100,
+      "expect_class": "informational"
+    },
+    {
+      "id": "p14_unknown_low",
+      "covers": "P14",
+      "status": 99,
+      "expect_class": "unknown"
+    },
+    {
+      "id": "p14_unknown_high",
+      "covers": "P14",
+      "status": 600,
+      "expect_class": "unknown"
+    },
+    {
+      "id": "p15_ok_code",
+      "covers": "P15",
+      "status": 200,
+      "expect_code": "OK"
+    },
+    {
+      "id": "p15_redirect_code",
+      "covers": "P15",
+      "status": 301,
+      "expect_code": "HTTP_REDIRECT"
+    },
+    {
+      "id": "p15_client_code",
+      "covers": "P15",
+      "status": 400,
+      "expect_code": "HTTP_ERROR"
+    },
+    {
+      "id": "p15_server_code",
+      "covers": "P15",
+      "status": 503,
+      "expect_code": "HTTP_ERROR"
+    },
+    {
+      "id": "p16_network_error",
+      "covers": "P16",
+      "status": 0,
+      "expect_code": "UNAVAILABLE"
+    }
+  ],
+  "multipart_cases": [
+    {
+      "id": "p17_valid_field",
+      "covers": "P17",
+      "name": "field",
+      "value": "v",
+      "expect_code": "OK"
+    },
+    {
+      "id": "p17_empty_name",
+      "covers": "P17",
+      "name": "  ",
+      "value": "v",
+      "expect_code": "INVALID_FORM_FIELD"
+    },
+    {
+      "id": "p17_empty_filename",
+      "covers": "P17",
+      "name": "file",
+      "filename": "  ",
+      "expect_code": "INVALID_FORM_FIELD"
+    },
+    {
+      "id": "p17_valid_file",
+      "covers": "P17",
+      "name": "file",
+      "filename": "a.txt",
+      "expect_code": "OK"
+    },
+    {
+      "id": "p18_generated_boundary",
+      "covers": "P18",
+      "expect_length": 32,
+      "expect_hex": true
+    },
+    {
+      "id": "p18_explicit_boundary",
+      "covers": "P18",
+      "boundary": "my-boundary",
+      "expect_boundary": "my-boundary"
+    }
+  ],
+  "truncate_cases": [
+    {
+      "id": "p19_short_body",
+      "covers": "P19",
+      "repeat": "a",
+      "count": 10,
+      "expect_length": 10,
+      "expect_tail": ""
+    },
+    {
+      "id": "p19_truncated_body",
+      "covers": "P19",
+      "repeat": "a",
+      "count": 1048577,
+      "expect_length": 1048576,
+      "expect_tail": "…[truncated]"
+    }
+  ],
+  "defaults_case": {
+    "covers": "P02,P08,P09,P10,P11,P13,P17,P19,P20",
+    "default_timeout_ms": 30000,
+    "max_timeout_ms": 600000,
+    "default_max_attempts": 3,
+    "max_attempts": 10,
+    "max_backoff_ms": 30000,
+    "max_body_bytes": 1048576,
+    "max_form_value_bytes": 1048576,
+    "truncate_marker": "…[truncated]",
+    "standard_methods": [
+      "GET",
+      "POST",
+      "PUT",
+      "PATCH",
+      "DELETE",
+      "HEAD",
+      "OPTIONS"
+    ],
+    "idempotent_methods": [
+      "GET",
+      "HEAD",
+      "OPTIONS",
+      "PUT",
+      "DELETE"
+    ],
+    "expect_codes": [
+      "OK",
+      "INVALID_METHOD",
+      "INVALID_URL",
+      "INVALID_HEADER",
+      "BODY_TOO_LARGE",
+      "INVALID_FORM_FIELD",
+      "HTTP_ERROR",
+      "HTTP_REDIRECT",
+      "UNAVAILABLE",
+      "INTERNAL"
+    ],
+    "expect_sensitive_keys": [
+      "authorization",
+      "proxy-authorization",
+      "cookie",
+      "set-cookie",
+      "x-api-key",
+      "x-auth-token"
+    ]
+  },
+  "render_cases": [
+    {
+      "id": "p20_render_basic",
+      "covers": "P20",
+      "method": "GET",
+      "url": "https://api.example.com/v1",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": "application/json"
+        }
+      ],
+      "expect_render": "GET https://api.example.com/v1\naccept: application/json"
+    },
+    {
+      "id": "p20_render_sorted_headers",
+      "covers": "P20",
+      "method": "POST",
+      "url": "https://api.example.com/v1",
+      "headers": [
+        {
+          "name": "X-B",
+          "value": "2"
+        },
+        {
+          "name": "A-C",
+          "value": "1"
+        }
+      ],
+      "expect_render": "POST https://api.example.com/v1\na-c: 1\nx-b: 2"
+    },
+    {
+      "id": "p20_render_masked_header",
+      "covers": "P20,P07",
+      "method": "GET",
+      "url": "https://api.example.com/v1",
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer s"
+        }
+      ],
+      "expect_render": "GET https://api.example.com/v1\nauthorization: ***"
+    },
+    {
+      "id": "p20_render_masked_url_param",
+      "covers": "P20,P07",
+      "method": "GET",
+      "url": "https://api.example.com/v1?authorization=secret&a=1",
+      "headers": [],
+      "expect_render": "GET https://api.example.com/v1?authorization=***&a=1"
+    },
+    {
+      "id": "p20_render_no_headers",
+      "covers": "P20",
+      "method": "GET",
+      "url": "https://api.example.com/v1",
+      "headers": [],
+      "expect_render": "GET https://api.example.com/v1"
+    }
+  ]
+}

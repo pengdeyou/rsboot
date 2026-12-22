@@ -1,0 +1,13 @@
+[package]
+name = "rsboot-http"
+version = "0.1.0"
+edition = "2021"
+description = "Rust 家族的 HTTP 客户端统一抽象：方法/URL/头校验、查询编解码、重试判定、状态映射（对齐家族 HTTP-CLIENT-BEHAVIOR 规范 P01~P20）"
+license = "Apache-2.0"
+
+[dependencies]
+# multipart boundary 的**不可预测随机源** ✓（P18 ✓）
+getrandom = "0.2"
+
+[dev-dependencies]
+serde_json = "1"
