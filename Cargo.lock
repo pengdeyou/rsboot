@@ -961,6 +961,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsboot-social"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.2.17",
+ "serde_json",
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "rsboot-sse"
 version = "0.1.0"
 dependencies = [

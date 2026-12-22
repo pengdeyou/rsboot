@@ -1,0 +1,494 @@
+{
+  "version": "1.0",
+  "name": "家族第三方登录语料",
+  "description": "同一输入 → 同一校验 / 同一 URL / 同一错误码。语义基准：家族规范 SOCIAL-BEHAVIOR.md 的 J01~J20。",
+  "semantics": "social-v1",
+  "authorize_cases": [
+    {
+      "id": "j01_basic",
+      "covers": "J01,J20",
+      "provider": "github",
+      "client_id": "cid",
+      "redirect_uri": "https://app.example.com/cb",
+      "scope": "read",
+      "state": "st",
+      "expect_code": "OK",
+      "expect_url": "https://github.com/login/oauth/authorize?client_id=cid&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb&response_type=code&scope=read&state=st",
+      "allowed_redirect_uris": [
+        "https://app.example.com/cb"
+      ],
+      "allowed_scopes": [
+        "read",
+        "write"
+      ],
+      "response_type": "code"
+    },
+    {
+      "id": "j01_query_order_fixed",
+      "covers": "J01",
+      "provider": "github",
+      "client_id": "cid",
+      "redirect_uri": "https://app.example.com/cb",
+      "scope": "read",
+      "state": "st",
+      "expect_code": "OK",
+      "expect_url": "https://github.com/login/oauth/authorize?client_id=cid&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb&response_type=code&scope=read&state=st",
+      "allowed_redirect_uris": [
+        "https://app.example.com/cb"
+      ],
+      "allowed_scopes": [
+        "read",
+        "write"
+      ],
+      "response_type": "code"
+    },
+    {
+      "id": "j01_scope_joined",
+      "covers": "J01",
+      "provider": "github",
+      "client_id": "cid",
+      "redirect_uri": "https://app.example.com/cb",
+      "scope": "read write",
+      "state": "st",
+      "expect_code": "OK",
+      "expect_url": "https://github.com/login/oauth/authorize?client_id=cid&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb&response_type=code&scope=read+write&state=st",
+      "allowed_redirect_uris": [
+        "https://app.example.com/cb"
+      ],
+      "allowed_scopes": [
+        "read",
+        "write"
+      ],
+      "response_type": "code"
+    },
+    {
+      "id": "j01_empty_client_id",
+      "covers": "J01,J19",
+      "provider": "github",
+      "client_id": "",
+      "redirect_uri": "https://app.example.com/cb",
+      "scope": "read",
+      "state": "st",
+      "expect_code": "INVALID_CLIENT_ID",
+      "allowed_redirect_uris": [
+        "https://app.example.com/cb"
+      ],
+      "allowed_scopes": [
+        "read",
+        "write"
+      ],
+      "response_type": "code"
+    },
+    {
+      "id": "j01_empty_redirect",
+      "covers": "J01,J05,J19",
+      "provider": "github",
+      "client_id": "cid",
+      "redirect_uri": "",
+      "scope": "read",
+      "state": "st",
+      "expect_code": "INVALID_REDIRECT_URI",
+      "allowed_redirect_uris": [
+        "https://app.example.com/cb"
+      ],
+      "allowed_scopes": [
+        "read",
+        "write"
+      ],
+      "response_type": "code"
+    },
+    {
+      "id": "j05_redirect_not_allowed",
+      "covers": "J05,J19",
+      "provider": "github",
+      "client_id": "cid",
+      "redirect_uri": "https://evil.example.com/cb",
+      "scope": "read",
+      "state": "st",
+      "expect_code": "REDIRECT_URI_NOT_ALLOWED",
+      "allowed_redirect_uris": [
+        "https://app.example.com/cb"
+      ],
+      "allowed_scopes": [
+        "read",
+        "write"
+      ],
+      "response_type": "code"
+    },
+    {
+      "id": "j06_scope_not_allowed",
+      "covers": "J06,J19",
+      "provider": "github",
+      "client_id": "cid",
+      "redirect_uri": "https://app.example.com/cb",
+      "scope": "admin",
+      "state": "st",
+      "expect_code": "SCOPE_NOT_ALLOWED",
+      "allowed_redirect_uris": [
+        "https://app.example.com/cb"
+      ],
+      "allowed_scopes": [
+        "read",
+        "write"
+      ],
+      "response_type": "code"
+    },
+    {
+      "id": "j20_unsupported_response_type",
+      "covers": "J20,J19",
+      "provider": "github",
+      "client_id": "cid",
+      "redirect_uri": "https://app.example.com/cb",
+      "scope": "read",
+      "state": "st",
+      "response_type": "token",
+      "expect_code": "UNSUPPORTED_RESPONSE_TYPE",
+      "allowed_redirect_uris": [
+        "https://app.example.com/cb"
+      ],
+      "allowed_scopes": [
+        "read",
+        "write"
+      ]
+    },
+    {
+      "id": "j02_state_generated",
+      "covers": "J02",
+      "provider": "github",
+      "client_id": "cid",
+      "redirect_uri": "https://app.example.com/cb",
+      "scope": "read",
+      "generate_state": true,
+      "expect_code": "OK",
+      "expect_state_length": 32,
+      "expect_state_hex": true,
+      "allowed_redirect_uris": [
+        "https://app.example.com/cb"
+      ],
+      "allowed_scopes": [
+        "read",
+        "write"
+      ],
+      "response_type": "code"
+    },
+    {
+      "id": "j02_state_unique",
+      "covers": "J02",
+      "provider": "github",
+      "client_id": "cid",
+      "redirect_uri": "https://app.example.com/cb",
+      "scope": "read",
+      "generate_state": true,
+      "expect_code": "OK",
+      "expect_state_unique": true,
+      "allowed_redirect_uris": [
+        "https://app.example.com/cb"
+      ],
+      "allowed_scopes": [
+        "read",
+        "write"
+      ],
+      "response_type": "code"
+    }
+  ],
+  "state_cases": [
+    {
+      "id": "j03_state_missing",
+      "covers": "J03,J19",
+      "action": "verify_missing",
+      "expect_code": "INVALID_STATE"
+    },
+    {
+      "id": "j03_state_valid",
+      "covers": "J03",
+      "action": "verify_ok",
+      "expect_code": "OK"
+    },
+    {
+      "id": "j03_state_consumed",
+      "covers": "J03,J18",
+      "action": "verify_twice",
+      "expect_code": "INVALID_STATE"
+    },
+    {
+      "id": "j04_state_expired",
+      "covers": "J04,J19",
+      "action": "verify_expired",
+      "expect_code": "STATE_EXPIRED"
+    },
+    {
+      "id": "j18_state_single_use",
+      "covers": "J18",
+      "action": "consume_once",
+      "expect_code": "OK",
+      "expect_second_code": "INVALID_STATE"
+    },
+    {
+      "id": "j17_state_first_invalid",
+      "covers": "J17",
+      "action": "flow_invalid_state",
+      "expect_code": "INVALID_STATE",
+      "expect_token_called": false
+    },
+    {
+      "id": "j17_state_first_ok",
+      "covers": "J17",
+      "action": "flow_ok",
+      "expect_code": "OK",
+      "expect_token_called": true
+    }
+  ],
+  "token_cases": [
+    {
+      "id": "j07_token_request_form",
+      "covers": "J07",
+      "provider": "github",
+      "client_id": "cid",
+      "client_secret": "sec",
+      "redirect_uri": "https://app.example.com/cb",
+      "code": "c1",
+      "expect_code": "OK",
+      "expect_form": [
+        "grant_type=authorization_code",
+        "code=c1",
+        "redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb",
+        "client_id=cid",
+        "client_secret=sec"
+      ]
+    },
+    {
+      "id": "j07_empty_code",
+      "covers": "J07,J19",
+      "provider": "github",
+      "client_id": "cid",
+      "client_secret": "sec",
+      "redirect_uri": "https://app.example.com/cb",
+      "code": "",
+      "expect_code": "INVALID_CODE"
+    },
+    {
+      "id": "j08_token_parsed",
+      "covers": "J08",
+      "action": "parse_token",
+      "token_json": {
+        "access_token": "at",
+        "token_type": "bearer",
+        "expires_in": 3600,
+        "refresh_token": "rt"
+      },
+      "expect_access_token": "at",
+      "expect_token_type": "bearer",
+      "expect_expires_in": 3600,
+      "expect_refresh_token": "rt"
+    },
+    {
+      "id": "j08_missing_access_token",
+      "covers": "J08,J19",
+      "action": "parse_token",
+      "token_json": {
+        "token_type": "bearer"
+      },
+      "expect_code": "INVALID_TOKEN_RESPONSE"
+    },
+    {
+      "id": "j09_invalid_grant",
+      "covers": "J09,J19",
+      "action": "map_error",
+      "error": "invalid_grant",
+      "expect_code": "INVALID_GRANT"
+    },
+    {
+      "id": "j09_invalid_client",
+      "covers": "J09,J19",
+      "action": "map_error",
+      "error": "invalid_client",
+      "expect_code": "INVALID_CLIENT"
+    },
+    {
+      "id": "j09_unauthorized_client",
+      "covers": "J09,J19",
+      "action": "map_error",
+      "error": "unauthorized_client",
+      "expect_code": "UNAUTHORIZED_CLIENT"
+    },
+    {
+      "id": "j09_unsupported_grant_type",
+      "covers": "J09,J19",
+      "action": "map_error",
+      "error": "unsupported_grant_type",
+      "expect_code": "UNSUPPORTED_GRANT_TYPE"
+    },
+    {
+      "id": "j09_unknown_error",
+      "covers": "J09",
+      "action": "map_error",
+      "error": "something_else",
+      "expect_code": "OAUTH_ERROR"
+    },
+    {
+      "id": "j10_token_expired",
+      "covers": "J10",
+      "action": "is_expired",
+      "expires_in": 3600,
+      "elapsed": 3601,
+      "expect_expired": true
+    },
+    {
+      "id": "j10_token_valid",
+      "covers": "J10",
+      "action": "is_expired",
+      "expires_in": 3600,
+      "elapsed": 60,
+      "expect_expired": false
+    },
+    {
+      "id": "j11_refresh_form",
+      "covers": "J11",
+      "provider": "github",
+      "client_id": "cid",
+      "client_secret": "sec",
+      "refresh_token": "rt",
+      "expect_code": "OK",
+      "expect_form": [
+        "grant_type=refresh_token",
+        "refresh_token=rt",
+        "client_id=cid",
+        "client_secret=sec"
+      ]
+    },
+    {
+      "id": "j12_revoke_form",
+      "covers": "J12",
+      "provider": "github",
+      "client_id": "cid",
+      "client_secret": "sec",
+      "token": "at",
+      "expect_code": "OK",
+      "expect_form": [
+        "token=at",
+        "client_id=cid",
+        "client_secret=sec"
+      ]
+    },
+    {
+      "id": "j13_pkce_verifier_valid",
+      "covers": "J13",
+      "code_verifier": "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG",
+      "expect_code": "OK"
+    },
+    {
+      "id": "j13_pkce_verifier_short",
+      "covers": "J13,J19",
+      "code_verifier": "short",
+      "expect_code": "INVALID_CODE_VERIFIER"
+    },
+    {
+      "id": "j13_pkce_challenge",
+      "covers": "J13",
+      "action": "pkce_challenge",
+      "code_verifier": "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG",
+      "expect_challenge_length": 43,
+      "expect_code": "OK"
+    }
+  ],
+  "profile_cases": [
+    {
+      "id": "j14_profile_mapped",
+      "covers": "J14",
+      "provider": "github",
+      "user_json": {
+        "id": 1001,
+        "login": "alice",
+        "name": "Alice",
+        "email": "a@example.com",
+        "avatar_url": "https://img/x.png"
+      },
+      "expect_provider": "github",
+      "expect_user_id": "1001",
+      "expect_nickname": "Alice",
+      "expect_email": "a@example.com",
+      "expect_avatar": "https://img/x.png"
+    },
+    {
+      "id": "j14_login_as_nickname",
+      "covers": "J14,J15",
+      "provider": "github",
+      "user_json": {
+        "id": 1002,
+        "login": "bob"
+      },
+      "expect_provider": "github",
+      "expect_user_id": "1002",
+      "expect_nickname": "bob",
+      "expect_email": "",
+      "expect_avatar": ""
+    },
+    {
+      "id": "j15_nickname_trimmed",
+      "covers": "J15",
+      "provider": "github",
+      "user_json": {
+        "id": 1003,
+        "name": "  Carol  "
+      },
+      "expect_provider": "github",
+      "expect_user_id": "1003",
+      "expect_nickname": "Carol",
+      "expect_email": "",
+      "expect_avatar": ""
+    },
+    {
+      "id": "j14_missing_user_id",
+      "covers": "J14,J19",
+      "provider": "github",
+      "user_json": {
+        "login": "dave"
+      },
+      "expect_code": "INVALID_USER_RESPONSE"
+    },
+    {
+      "id": "j16_secret_not_rendered",
+      "covers": "J16",
+      "params": {
+        "client_secret": "sec",
+        "access_token": "at",
+        "name": "n"
+      },
+      "expect_render": "access_token=***, client_secret=***, name=n"
+    }
+  ],
+  "defaults_case": {
+    "covers": "J01,J02,J04,J06,J13,J16,J19",
+    "state_length": 32,
+    "state_ttl_seconds": 600,
+    "pkce_verifier_min_length": 43,
+    "pkce_verifier_max_length": 128,
+    "sensitive_keys": [
+      "client_secret",
+      "access_token",
+      "refresh_token",
+      "code",
+      "id_token"
+    ],
+    "expect_codes": [
+      "OK",
+      "INVALID_CLIENT_ID",
+      "INVALID_REDIRECT_URI",
+      "REDIRECT_URI_NOT_ALLOWED",
+      "SCOPE_NOT_ALLOWED",
+      "UNSUPPORTED_RESPONSE_TYPE",
+      "INVALID_STATE",
+      "STATE_EXPIRED",
+      "INVALID_CODE",
+      "INVALID_TOKEN_RESPONSE",
+      "INVALID_GRANT",
+      "INVALID_CLIENT",
+      "UNAUTHORIZED_CLIENT",
+      "UNSUPPORTED_GRANT_TYPE",
+      "OAUTH_ERROR",
+      "INVALID_CODE_VERIFIER",
+      "INVALID_USER_RESPONSE",
+      "INTERNAL"
+    ]
+  }
+}
