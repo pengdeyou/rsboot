@@ -1,0 +1,431 @@
+{
+  "version": "1.0",
+  "name": "家族日志审计语料",
+  "description": "同一输入 → 同一脱敏结果 / 同一级别序数 / 同一查询命中 / 同一截断。语义基准：家族规范 LOG-BEHAVIOR.md 的 F01~F20。",
+  "semantics": "log-v1",
+  "level_cases": [
+    {
+      "id": "f07_trace",
+      "covers": "F07",
+      "level": "TRACE",
+      "expect_level": 1
+    },
+    {
+      "id": "f07_debug",
+      "covers": "F07",
+      "level": "DEBUG",
+      "expect_level": 2
+    },
+    {
+      "id": "f07_info",
+      "covers": "F07",
+      "level": "INFO",
+      "expect_level": 3
+    },
+    {
+      "id": "f07_warn",
+      "covers": "F07",
+      "level": "WARN",
+      "expect_level": 4
+    },
+    {
+      "id": "f07_error",
+      "covers": "F07",
+      "level": "ERROR",
+      "expect_level": 5
+    },
+    {
+      "id": "f07_unknown_falls_back",
+      "covers": "F07,F19",
+      "level": "TRACE2",
+      "expect_level": 3
+    }
+  ],
+  "type_cases": [
+    {
+      "id": "f02_api",
+      "covers": "F02,F04",
+      "log_type": "API",
+      "expect_level": 3
+    },
+    {
+      "id": "f02_usual",
+      "covers": "F02,F05",
+      "log_type": "USUAL",
+      "expect_level": 3
+    },
+    {
+      "id": "f02_error",
+      "covers": "F02,F06",
+      "log_type": "ERROR",
+      "expect_level": 5
+    }
+  ],
+  "record_cases": [
+    {
+      "id": "f05_usual_ok",
+      "covers": "F05",
+      "log_type": "USUAL",
+      "message": "订单已创建",
+      "expect_code": "OK"
+    },
+    {
+      "id": "f05_usual_empty_message",
+      "covers": "F05,F19",
+      "log_type": "USUAL",
+      "message": "",
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "f06_error_ok",
+      "covers": "F06",
+      "log_type": "ERROR",
+      "exception_name": "java.lang.IllegalStateException",
+      "message": "订单状态非法",
+      "expect_code": "OK"
+    },
+    {
+      "id": "f06_error_no_exception_name",
+      "covers": "F06,F19",
+      "log_type": "ERROR",
+      "exception_name": "",
+      "message": "订单状态非法",
+      "expect_code": "INVALID_PARAM"
+    },
+    {
+      "id": "f04_api_ok",
+      "covers": "F04",
+      "log_type": "API",
+      "method": "GET",
+      "path": "/api/orders",
+      "expect_code": "OK"
+    },
+    {
+      "id": "f13_log_id_generated",
+      "covers": "F13",
+      "log_type": "USUAL",
+      "message": "x",
+      "expect_code": "OK",
+      "expect_log_id_not_empty": true
+    },
+    {
+      "id": "f13_duplicate_log_id_keeps_both",
+      "covers": "F13",
+      "log_type": "USUAL",
+      "message": "x",
+      "log_id": "fixed-1",
+      "expect_code": "OK",
+      "expect_total_after": 2
+    }
+  ],
+  "threshold_cases": [
+    {
+      "id": "f08_below_threshold_dropped",
+      "covers": "F08",
+      "log_type": "USUAL",
+      "message": "x",
+      "level": "DEBUG",
+      "threshold": "INFO",
+      "expect_code": "OK",
+      "expect_total_after": 0
+    },
+    {
+      "id": "f08_at_threshold_kept",
+      "covers": "F08",
+      "log_type": "USUAL",
+      "message": "x",
+      "level": "INFO",
+      "threshold": "INFO",
+      "expect_code": "OK",
+      "expect_total_after": 1
+    },
+    {
+      "id": "f08_trace_threshold_keeps_all",
+      "covers": "F08",
+      "log_type": "USUAL",
+      "message": "x",
+      "level": "TRACE",
+      "threshold": "TRACE",
+      "expect_code": "OK",
+      "expect_total_after": 1
+    }
+  ],
+  "mask_cases": [
+    {
+      "id": "f11_phone",
+      "covers": "F11",
+      "key": "phone",
+      "value": "13800138000",
+      "expect_masked": "138****8000"
+    },
+    {
+      "id": "f11_mobile",
+      "covers": "F11",
+      "key": "mobile",
+      "value": "13800138000",
+      "expect_masked": "138****8000"
+    },
+    {
+      "id": "f11_phone_case_insensitive",
+      "covers": "F11",
+      "key": "PHONE",
+      "value": "13800138000",
+      "expect_masked": "138****8000"
+    },
+    {
+      "id": "f11_idcard",
+      "covers": "F11",
+      "key": "idcard",
+      "value": "110101199001011234",
+      "expect_masked": "110****1234"
+    },
+    {
+      "id": "f11_id_card",
+      "covers": "F11",
+      "key": "id_card",
+      "value": "110101199001011234",
+      "expect_masked": "110****1234"
+    },
+    {
+      "id": "f11_bank_card",
+      "covers": "F11",
+      "key": "bank_card",
+      "value": "6222021234567890123",
+      "expect_masked": "622****0123"
+    },
+    {
+      "id": "f11_email",
+      "covers": "F11",
+      "key": "email",
+      "value": "someone@example.com",
+      "expect_masked": "som****.com"
+    },
+    {
+      "id": "f11_password",
+      "covers": "F11",
+      "key": "password",
+      "value": "s3cret",
+      "expect_masked": "******"
+    },
+    {
+      "id": "f11_secret",
+      "covers": "F11",
+      "key": "secret",
+      "value": "abcdef",
+      "expect_masked": "******"
+    },
+    {
+      "id": "f11_token",
+      "covers": "F11",
+      "key": "token",
+      "value": "abcdef",
+      "expect_masked": "******"
+    },
+    {
+      "id": "f11_not_sensitive",
+      "covers": "F11",
+      "key": "name",
+      "value": "alice",
+      "expect_masked": "alice"
+    },
+    {
+      "id": "f11_short_phone",
+      "covers": "F11",
+      "key": "phone",
+      "value": "12345",
+      "expect_masked": "******"
+    }
+  ],
+  "truncate_cases": [
+    {
+      "id": "f18_no_plain_password",
+      "covers": "F18",
+      "action": "no_plain_password",
+      "expect_code": "OK"
+    },
+    {
+      "id": "f12_stack_short",
+      "covers": "F12",
+      "length": 100,
+      "expect_length": 100
+    },
+    {
+      "id": "f12_stack_exactly_max",
+      "covers": "F12",
+      "length": 2048,
+      "expect_length": 2048
+    },
+    {
+      "id": "f12_stack_over_max",
+      "covers": "F12",
+      "length": 3000,
+      "expect_length": 2048
+    },
+    {
+      "id": "f12_exception_name_truncated",
+      "covers": "F12",
+      "name_length": 300,
+      "expect_name_length": 256
+    }
+  ],
+  "query_cases": [
+    {
+      "id": "f14_all_empty_filter",
+      "covers": "F14,F20",
+      "action": "query_all",
+      "expect_total": 3
+    },
+    {
+      "id": "f14_filter_by_type",
+      "covers": "F14",
+      "action": "query_by_type",
+      "log_type": "ERROR",
+      "expect_total": 1
+    },
+    {
+      "id": "f14_filter_by_trace",
+      "covers": "F14,F10",
+      "action": "query_by_trace",
+      "trace_id": "tr-1",
+      "expect_total": 2
+    },
+    {
+      "id": "f14_filter_by_level_min",
+      "covers": "F14,F07",
+      "action": "query_by_level",
+      "level": "WARN",
+      "expect_total": 2
+    },
+    {
+      "id": "f14_filter_by_tenant",
+      "covers": "F14",
+      "action": "query_by_tenant",
+      "tenant_id": "t1",
+      "expect_total": 2
+    },
+    {
+      "id": "f14_filter_by_keyword",
+      "covers": "F14",
+      "action": "query_by_keyword",
+      "keyword": "order",
+      "expect_total": 3
+    },
+    {
+      "id": "f14_keyword_case_insensitive",
+      "covers": "F14",
+      "action": "query_by_keyword",
+      "keyword": "ORDER",
+      "expect_total": 3
+    },
+    {
+      "id": "f14_filter_by_time_range",
+      "covers": "F14",
+      "action": "query_by_time",
+      "time_from": 1000,
+      "time_to": 2000,
+      "expect_total": 2
+    },
+    {
+      "id": "f14_time_range_closed",
+      "covers": "F14",
+      "action": "query_by_time",
+      "time_from": 1000,
+      "time_to": 1000,
+      "expect_total": 1
+    },
+    {
+      "id": "f14_no_match",
+      "covers": "F14,F20",
+      "action": "query_by_trace",
+      "trace_id": "tr-none",
+      "expect_total": 0,
+      "expect_items_empty": true
+    },
+    {
+      "id": "f15_limit_default",
+      "covers": "F15",
+      "action": "query_limit",
+      "limit": 0,
+      "expect_limit": 50
+    },
+    {
+      "id": "f15_limit_over_max",
+      "covers": "F15",
+      "action": "query_limit",
+      "limit": 500,
+      "expect_limit": 200
+    },
+    {
+      "id": "f15_limit_normal",
+      "covers": "F15",
+      "action": "query_limit",
+      "limit": 10,
+      "expect_limit": 10
+    },
+    {
+      "id": "f15_negative_offset",
+      "covers": "F15",
+      "action": "query_limit",
+      "offset": -5,
+      "expect_offset": 0
+    },
+    {
+      "id": "f16_default_order_desc",
+      "covers": "F16",
+      "action": "query_order",
+      "expect_first_timestamp": 3000
+    },
+    {
+      "id": "f17_capacity_drops_oldest",
+      "covers": "F17",
+      "action": "capacity_evict",
+      "capacity": 2,
+      "expect_total": 2,
+      "expect_first_timestamp": 3000
+    }
+  ],
+  "defaults_case": {
+    "covers": "F01,F02,F03,F07,F08,F09,F11,F12,F15,F19,F20",
+    "title": "抽象接口与默认值",
+    "expect_methods": [
+      "record",
+      "query",
+      "clear"
+    ],
+    "default_level": "INFO",
+    "default_threshold": "INFO",
+    "default_limit": 50,
+    "max_limit": 200,
+    "max_stack_length": 2048,
+    "max_exception_name_length": 256,
+    "mask_placeholder": "******",
+    "expect_log_types": [
+      "API",
+      "USUAL",
+      "ERROR"
+    ],
+    "expect_log_fields": [
+      "log_id",
+      "log_type",
+      "log_level",
+      "tenant_id",
+      "trace_id",
+      "timestamp",
+      "title",
+      "message",
+      "data",
+      "exception_name",
+      "stack_trace",
+      "file_name",
+      "line_number"
+    ],
+    "expect_codes": [
+      "OK",
+      "INVALID_PARAM",
+      "INVALID_LEVEL",
+      "TRUNCATED",
+      "UNAVAILABLE",
+      "INTERNAL"
+    ]
+  }
+}

@@ -61,6 +61,7 @@ members = [
     "crates/rsboot-grpc",
     "crates/rsboot-auth",
     "crates/rsboot-cache",
+    "crates/rsboot-log",
     "crates/rsboot-mq",
     "crates/rsboot-oss",
     "crates/rsboot-sms",
