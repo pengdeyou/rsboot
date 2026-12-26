@@ -1,0 +1,561 @@
+{
+  "version": "1.0",
+  "name": "家族配置中心与分布式 ID 语料",
+  "description": "同一操作序列 → 五语言行为完全一致。语义基准：家族规范 CONFIG-BEHAVIOR.md 的 X01~X20 与 ID-BEHAVIOR.md 的 Y01~Y20。",
+  "semantics": "config-id-v1",
+  "config_cases": [
+    {
+      "id": "x01_three_layer_priority",
+      "covers": "X01",
+      "title": "三层优先级：本地覆盖 > 远端 > 默认值",
+      "defaults": {
+        "k": "default",
+        "d": "default"
+      },
+      "remote": {
+        "k": "remote"
+      },
+      "overrides": {
+        "k": "local"
+      },
+      "expect_values": {
+        "k": "local",
+        "d": "default"
+      }
+    },
+    {
+      "id": "x02_remote_beats_default",
+      "covers": "X01",
+      "title": "远端值赢过默认值",
+      "defaults": {
+        "k": "default"
+      },
+      "remote": {
+        "k": "remote"
+      },
+      "expect_values": {
+        "k": "remote"
+      }
+    },
+    {
+      "id": "x02_missing_key_falls_back",
+      "covers": "X02",
+      "title": "缺失键回落默认值",
+      "defaults": {
+        "d": "default"
+      },
+      "remote": {},
+      "expect_values": {
+        "d": "default"
+      },
+      "expect_absent": [
+        "absent"
+      ]
+    },
+    {
+      "id": "x07_only_real_change_notifies",
+      "covers": "X07",
+      "title": "值没变不通知；变了才通知且带新旧值",
+      "defaults": {},
+      "remote": {
+        "flag": "off"
+      },
+      "steps": [
+        {
+          "op": "refresh"
+        },
+        {
+          "op": "set",
+          "key": "flag",
+          "value": "off"
+        },
+        {
+          "op": "refresh"
+        },
+        {
+          "op": "set",
+          "key": "flag",
+          "value": "on"
+        },
+        {
+          "op": "refresh"
+        }
+      ],
+      "expect_events": [
+        "flag:added:off",
+        "flag:updated:off->on"
+      ]
+    },
+    {
+      "id": "x10_events_sorted_by_key",
+      "covers": "X10",
+      "title": "变更事件按键名排序",
+      "defaults": {},
+      "remote": {},
+      "steps": [
+        {
+          "op": "refresh"
+        },
+        {
+          "op": "set",
+          "key": "z",
+          "value": "1"
+        },
+        {
+          "op": "set",
+          "key": "a",
+          "value": "2"
+        },
+        {
+          "op": "set",
+          "key": "m",
+          "value": "3"
+        },
+        {
+          "op": "refresh"
+        }
+      ],
+      "expect_events": [
+        "a:added:2",
+        "m:added:3",
+        "z:added:1"
+      ]
+    },
+    {
+      "id": "x11_removed_falls_back_to_default",
+      "covers": "X11,X12",
+      "title": "远端删键 → 回落默认值",
+      "defaults": {
+        "gone": "fallback"
+      },
+      "remote": {
+        "gone": "v1"
+      },
+      "steps": [
+        {
+          "op": "refresh"
+        },
+        {
+          "op": "remove",
+          "key": "gone"
+        },
+        {
+          "op": "refresh"
+        }
+      ],
+      "expect_values": {
+        "gone": "fallback"
+      },
+      "expect_events": [
+        "gone:added:v1",
+        "gone:removed:v1"
+      ]
+    },
+    {
+      "id": "x13_override_then_clear",
+      "covers": "X13",
+      "title": "本地覆盖后清掉 → 回落远端值",
+      "defaults": {},
+      "remote": {
+        "k": "remote"
+      },
+      "steps": [
+        {
+          "op": "refresh"
+        },
+        {
+          "op": "override",
+          "key": "k",
+          "value": "local"
+        },
+        {
+          "op": "override",
+          "key": "k",
+          "value": "local2"
+        },
+        {
+          "op": "clear_override",
+          "key": "k"
+        }
+      ],
+      "expect_values": {
+        "k": "remote"
+      },
+      "expect_events": [
+        "k:added:remote",
+        "k:added:local",
+        "k:updated:local->local2"
+      ]
+    },
+    {
+      "id": "x14_override_does_not_touch_remote",
+      "covers": "X14",
+      "title": "本地覆盖不写回远端",
+      "defaults": {},
+      "remote": {
+        "k": "remote"
+      },
+      "steps": [
+        {
+          "op": "refresh"
+        },
+        {
+          "op": "override",
+          "key": "k",
+          "value": "local"
+        }
+      ],
+      "expect_remote_unchanged": {
+        "k": "remote"
+      }
+    },
+    {
+      "id": "x17_push_and_poll_converge",
+      "covers": "X17",
+      "title": "推送后轮询收敛回远端值",
+      "defaults": {},
+      "remote": {
+        "k": "v1"
+      },
+      "steps": [
+        {
+          "op": "refresh"
+        },
+        {
+          "op": "apply",
+          "key": "k",
+          "value": "pushed"
+        },
+        {
+          "op": "refresh"
+        }
+      ],
+      "expect_values": {
+        "k": "v1"
+      }
+    },
+    {
+      "id": "x08_watch_filters_keys",
+      "covers": "X08",
+      "title": "订阅只收关心的键",
+      "defaults": {},
+      "remote": {},
+      "steps": [
+        {
+          "op": "refresh"
+        },
+        {
+          "op": "set",
+          "key": "wanted",
+          "value": "1"
+        },
+        {
+          "op": "set",
+          "key": "unwanted",
+          "value": "2"
+        },
+        {
+          "op": "refresh"
+        }
+      ],
+      "watch_keys": [
+        "wanted"
+      ],
+      "expect_events": [
+        "wanted:added:1"
+      ]
+    },
+    {
+      "id": "x15_version_stable",
+      "covers": "X15",
+      "title": "版本号：内容不变则不变（顺序无关）",
+      "defaults": {},
+      "remote": {},
+      "expect_version_same": true
+    },
+    {
+      "id": "x16_diff_does_not_use_version",
+      "covers": "X16",
+      "title": "内部 diff 不看版本 —— 内容变了必须能发现",
+      "defaults": {},
+      "remote": {
+        "k": "v1"
+      },
+      "steps": [
+        {
+          "op": "refresh"
+        },
+        {
+          "op": "set",
+          "key": "k",
+          "value": "v2"
+        },
+        {
+          "op": "refresh"
+        }
+      ],
+      "expect_events": [
+        "k:added:v1",
+        "k:updated:v1->v2"
+      ]
+    },
+    {
+      "id": "x18_source_pluggable",
+      "covers": "X18",
+      "title": "配置源可替换 —— 同一客户端逻辑配不同源",
+      "defaults": {},
+      "remote": {
+        "k": "memory"
+      },
+      "expect_values": {
+        "k": "memory"
+      }
+    },
+    {
+      "id": "x19_config_feeds_routes",
+      "covers": "X19",
+      "title": "配置数据可被网关消费 —— 路由配置可解析",
+      "defaults": {},
+      "remote": {
+        "gw.routes.user": "{\"service\":\"user\",\"path\":\"/api/user\"}"
+      },
+      "expect_values": {
+        "gw.routes.user": "{\"service\":\"user\",\"path\":\"/api/user\"}"
+      }
+    },
+    {
+      "id": "x03_local_cache_no_network",
+      "covers": "X03",
+      "title": "本地缓存：Get 不打网络（源挂掉照样能取值）",
+      "defaults": {
+        "k": "default"
+      },
+      "remote": {
+        "k": "remote"
+      },
+      "expect_values": {
+        "k": "remote"
+      },
+      "expect_cache_after_failure": true
+    },
+    {
+      "id": "x04_full_snapshot",
+      "covers": "X04",
+      "title": "全量快照：一次拉全部",
+      "defaults": {},
+      "remote": {
+        "a": "1",
+        "b": "2",
+        "c": "3"
+      },
+      "expect_value_count": 3
+    },
+    {
+      "id": "x06_first_refresh_baseline",
+      "covers": "X06",
+      "title": "首次拉取建立基线 —— 订阅者收到 added",
+      "defaults": {},
+      "remote": {
+        "flag": "off"
+      },
+      "steps": [
+        {
+          "op": "refresh"
+        }
+      ],
+      "expect_events": [
+        "flag:added:off"
+      ]
+    },
+    {
+      "id": "x09_watcher_exception_isolated",
+      "covers": "X09",
+      "title": "回调异常隔离 —— 一个订阅炸了不影响其它",
+      "defaults": {},
+      "remote": {},
+      "steps": [
+        {
+          "op": "refresh"
+        },
+        {
+          "op": "set",
+          "key": "k",
+          "value": "v"
+        },
+        {
+          "op": "refresh"
+        }
+      ],
+      "expect_events": [
+        "k:added:v"
+      ]
+    }
+  ],
+  "id_cases": [
+    {
+      "id": "y04_monotonic_and_unique",
+      "covers": "Y04,Y06",
+      "title": "同一生成器连续取 → 严格递增且唯一",
+      "worker_id": 1,
+      "count": 500,
+      "expect": "monotonic_unique"
+    },
+    {
+      "id": "y05_same_millis_sequence",
+      "covers": "Y05",
+      "title": "同毫秒序列 +1",
+      "worker_id": 1,
+      "count": 10,
+      "expect": "sequence_increments"
+    },
+    {
+      "id": "y07_different_workers_no_collision",
+      "covers": "Y07",
+      "title": "不同机器号不冲突",
+      "worker_ids": [
+        1,
+        2,
+        3
+      ],
+      "count": 200,
+      "expect": "cross_worker_unique"
+    },
+    {
+      "id": "y17_worker_id_roundtrip",
+      "covers": "Y17,Y19",
+      "title": "机器号解析对称",
+      "worker_id": 42,
+      "count": 10,
+      "expect": "worker_roundtrip"
+    },
+    {
+      "id": "y18_sequence_roundtrip",
+      "covers": "Y18,Y19",
+      "title": "序列号解析对称",
+      "worker_id": 7,
+      "count": 20,
+      "expect": "sequence_roundtrip"
+    },
+    {
+      "id": "y20_string_form",
+      "covers": "Y20",
+      "title": "字符串形态可解析回数字",
+      "worker_id": 9,
+      "count": 5,
+      "expect": "string_roundtrip"
+    },
+    {
+      "id": "y11_worker_out_of_range_takes_low_bits",
+      "covers": "Y11",
+      "title": "机器号越界 → 取低位",
+      "worker_id": 1024,
+      "expect_worker_id": 0
+    },
+    {
+      "id": "y12_allocator_stable_per_instance",
+      "covers": "Y12",
+      "title": "同实例重复分配拿同一个机器号",
+      "expect": "allocator_stable"
+    },
+    {
+      "id": "y13_allocator_distinct_per_instance",
+      "covers": "Y13",
+      "title": "不同实例拿不同机器号",
+      "expect": "allocator_distinct"
+    },
+    {
+      "id": "y14_allocator_release_reusable",
+      "covers": "Y14",
+      "title": "释放的机器号能复用",
+      "expect": "allocator_release_reusable"
+    },
+    {
+      "id": "y15_allocator_exhausted",
+      "covers": "Y15",
+      "title": "机器号耗尽要报错",
+      "expect": "allocator_exhausted"
+    },
+    {
+      "id": "y01_bit_layout",
+      "covers": "Y01",
+      "title": "位分配：符号位恒 0 · 机器号落在 10 位内",
+      "worker_id": 3,
+      "count": 5,
+      "expect": "bit_layout",
+      "expect_worker_id": 3
+    },
+    {
+      "id": "y02_epoch_matches_family",
+      "covers": "Y02",
+      "title": "起始时间戳与家族一致（2024-01-01）",
+      "expect": "epoch_matches_family"
+    },
+    {
+      "id": "y03_capacity",
+      "covers": "Y03",
+      "title": "容量：序列 4095 · 机器号上限 1023",
+      "expect": "capacity"
+    },
+    {
+      "id": "y08_small_clock_drift",
+      "covers": "Y08",
+      "title": "小幅回拨（3 秒）→ 沿用上次时间戳不报错",
+      "worker_id": 1,
+      "expect": "small_clock_drift"
+    },
+    {
+      "id": "y10_no_duplicate_under_drift",
+      "covers": "Y10",
+      "title": "大幅回拨被拒后恢复 → 不产生重复 ID",
+      "worker_id": 1,
+      "expect": "no_duplicate_under_drift"
+    },
+    {
+      "id": "y16_parse_timestamp",
+      "covers": "Y16",
+      "title": "时间戳解析对称",
+      "worker_id": 1,
+      "count": 5,
+      "expect": "timestamp_roundtrip"
+    }
+  ],
+  "error_cases": [
+    {
+      "id": "x05_fetch_failure_keeps_snapshot",
+      "covers": "X05",
+      "title": "拉取失败保留上一份快照",
+      "kind": "config",
+      "defaults": {
+        "k": "default"
+      },
+      "remote": {
+        "k": "remote"
+      },
+      "expect_values": {
+        "k": "remote"
+      },
+      "expect_error": true
+    },
+    {
+      "id": "x20_read_does_not_block_startup",
+      "covers": "X20",
+      "title": "拉取失败不影响用默认值跑起来",
+      "kind": "config",
+      "defaults": {
+        "k": "default"
+      },
+      "remote": {},
+      "expect_values": {
+        "k": "default"
+      },
+      "expect_error": true
+    },
+    {
+      "id": "y09_large_clock_drift_rejected",
+      "covers": "Y09",
+      "title": "时钟回拨超过 5 秒 → 拒绝生成 ID",
+      "kind": "id",
+      "expect_error": true
+    }
+  ]
+}
