@@ -22,6 +22,7 @@
 pub mod balancer;
 pub mod breaker;
 pub mod cloud;
+pub mod config;
 pub mod distributed;
 pub mod etcd;
 pub mod grpc;
@@ -34,9 +35,14 @@ pub mod traffic;
 
 pub use balancer::{Balancer, Canary, HashRing, LeastConn, Random, RoundRobin, Weighted};
 pub use breaker::{Breaker, BreakerOpenError, BreakerState};
+pub use config::{
+    config_version, ConfigClient, ConfigEvent, ConfigEventType, ConfigSource, EnvConfigSource,
+    MappingConfigSource,
+};
 pub use distributed::{
-    LockHandle, MemoryLock, MemoryTxLog, Saga, SagaState, SagaStep, Tcc, TccParticipant, TccResult,
-    TxLog,
+    sequence_of, timestamp_of, worker_id_of, ClockBackwards, LockHandle, MemoryLock,
+    MemoryTxLog, MemoryWorkerIdAllocator, Saga, SagaState, SagaStep, Snowflake, Tcc,
+    TccParticipant, TccResult, TxLog, WorkerIdAllocator,
 };
 pub use etcd::{EtcdClient, EtcdRegistry, EtcdTransport, H2cTransport};
 pub use cloud::{micro, mono, Cloud};
