@@ -21,6 +21,7 @@
 
 pub mod balancer;
 pub mod breaker;
+pub mod bytes;
 pub mod cloud;
 pub mod config;
 pub mod distributed;
@@ -35,6 +36,11 @@ pub mod traffic;
 
 pub use balancer::{Balancer, Canary, HashRing, LeastConn, Random, RoundRobin, Weighted};
 pub use breaker::{Breaker, BreakerOpenError, BreakerState};
+pub use bytes::{
+    from_base64, from_hex, to_base64, to_hex, unwrap as unwrap_bytes_value, unwrap_bytes,
+    unwrap_map as unwrap_bytes_map, utf8 as bytes_utf8, wrap as wrap_bytes_value,
+    wrap_map as wrap_bytes_map, Base64Error, BytesValue, HexError, BYTES_MARK,
+};
 pub use config::{
     config_version, ConfigClient, ConfigEvent, ConfigEventType, ConfigSource, EnvConfigSource,
     MappingConfigSource,

@@ -1,0 +1,213 @@
+{
+  "version": "1.0",
+  "name": "家族二进制传输语料",
+  "description": "同一字节序列 → 五语言编码结果必须逐字符相同。语义基准：家族规范 BYTES-BEHAVIOR.md 的 Z01~Z20。",
+  "semantics": "bytes-v1",
+  "encode_cases": [
+    {
+      "id": "z02_empty",
+      "covers": "Z02,Z13",
+      "title": "空字节 → 空 Base64",
+      "bytes_hex": "",
+      "expect_base64": "",
+      "expect_hex": ""
+    },
+    {
+      "id": "z02_single",
+      "covers": "Z02",
+      "title": "单字节 → 带填充",
+      "bytes_hex": "01",
+      "expect_base64": "AQ==",
+      "expect_hex": "01"
+    },
+    {
+      "id": "z02_three",
+      "covers": "Z02",
+      "title": "三字节 → 无填充",
+      "bytes_hex": "010203",
+      "expect_base64": "AQID",
+      "expect_hex": "010203"
+    },
+    {
+      "id": "z05_utf8",
+      "covers": "Z05,Z17",
+      "title": "UTF-8 中文",
+      "bytes_hex": "e4b8ade69687",
+      "expect_base64": "5Lit5paH",
+      "expect_hex": "e4b8ade69687"
+    },
+    {
+      "id": "z20_all_zero",
+      "covers": "Z20",
+      "title": "全 0x00",
+      "bytes_hex": "00000000",
+      "expect_base64": "AAAAAA==",
+      "expect_hex": "00000000"
+    },
+    {
+      "id": "z20_all_ff",
+      "covers": "Z20",
+      "title": "全 0xFF",
+      "bytes_hex": "ffffffff",
+      "expect_base64": "/////w==",
+      "expect_hex": "ffffffff"
+    },
+    {
+      "id": "z19_lowercase_hex",
+      "covers": "Z19,Z04",
+      "title": "十六进制输出小写",
+      "bytes_hex": "abcdef",
+      "expect_base64": "q83v",
+      "expect_hex": "abcdef"
+    },
+    {
+      "id": "z17_known_vector",
+      "covers": "Z17",
+      "title": "已知向量（跨语言必须一致）",
+      "bytes_hex": "000001ff",
+      "expect_base64": "AAAB/w==",
+      "expect_hex": "000001ff"
+    },
+    {
+      "id": "z14_no_double_encode",
+      "covers": "Z14,Z08",
+      "title": "往返一致（不双重编码）",
+      "bytes_hex": "48656c6c6f",
+      "expect_base64": "SGVsbG8=",
+      "expect_hex": "48656c6c6f"
+    },
+    {
+      "id": "z09_binary_field",
+      "covers": "Z09",
+      "title": "对象里的字节字段",
+      "bytes_hex": "0102030405",
+      "expect_base64": "AQIDBAU=",
+      "expect_hex": "0102030405"
+    },
+    {
+      "id": "z01_mark_shape",
+      "covers": "Z01",
+      "title": "标记形态固定为单键对象",
+      "bytes_hex": "010203",
+      "expect_base64": "AQID",
+      "expect_hex": "010203",
+      "expect_mark_keys": [
+        "$bytes"
+      ]
+    },
+    {
+      "id": "z03_whitespace_tolerant",
+      "covers": "Z03",
+      "title": "解码容忍换行 / 空白",
+      "bytes_hex": "010203040506",
+      "expect_base64": "AQIDBAUG",
+      "expect_hex": "010203040506",
+      "expect_base64_with_whitespace": "AQID\nBAUG\r\n"
+    },
+    {
+      "id": "z06_wrap_payload",
+      "covers": "Z06",
+      "title": "包装载荷就是标准 Base64",
+      "bytes_hex": "00ff",
+      "expect_base64": "AP8=",
+      "expect_hex": "00ff",
+      "expect_wrapped_payload": "AP8="
+    }
+  ],
+  "roundtrip_cases": [
+    {
+      "id": "z08_empty",
+      "covers": "Z08,Z13",
+      "title": "空字节往返",
+      "bytes_hex": ""
+    },
+    {
+      "id": "z08_single",
+      "covers": "Z08",
+      "title": "单字节往返",
+      "bytes_hex": "ff"
+    },
+    {
+      "id": "z08_mixed",
+      "covers": "Z08,Z20",
+      "title": "混合字节往返",
+      "bytes_hex": "007f80ff0180fe7f"
+    },
+    {
+      "id": "z08_large",
+      "covers": "Z20",
+      "title": "大块数据往返（1KB）",
+      "bytes_hex_repeat": "00ff7f80",
+      "repeat": 256
+    },
+    {
+      "id": "z18_stable_encoding",
+      "covers": "Z18",
+      "title": "相同输入 → 相同输出",
+      "bytes_hex": "0102030405"
+    },
+    {
+      "id": "z15_content_type_marker",
+      "covers": "Z15",
+      "title": "JSON 载体与裸字节靠标记区分",
+      "bytes_hex": "ff00"
+    }
+  ],
+  "error_cases": [
+    {
+      "id": "z11_invalid_base64",
+      "covers": "Z11",
+      "title": "非法 Base64 报错",
+      "kind": "base64",
+      "input": "!!!not base64!!!",
+      "expect_error": true
+    },
+    {
+      "id": "z11_invalid_mark",
+      "covers": "Z11,Z07",
+      "title": "非法标记值报错",
+      "kind": "mark",
+      "input": "!!!",
+      "expect_error": true
+    },
+    {
+      "id": "z12_odd_hex",
+      "covers": "Z12,Z04",
+      "title": "奇数长度十六进制报错",
+      "kind": "hex",
+      "input": "abc",
+      "expect_error": true
+    },
+    {
+      "id": "z12_invalid_hex_char",
+      "covers": "Z12",
+      "title": "非法十六进制字符报错",
+      "kind": "hex",
+      "input": "zz",
+      "expect_error": true
+    }
+  ],
+  "plain_value_cases": [
+    {
+      "id": "z10_plain_string",
+      "covers": "Z10,Z07",
+      "title": "普通字符串不被当成字节",
+      "input": "\"AQID\"",
+      "expect_unchanged": true
+    },
+    {
+      "id": "z10_plain_object",
+      "covers": "Z10,Z07",
+      "title": "普通对象不被当成字节",
+      "input": "{\"data\":\"AQID\"}",
+      "expect_unchanged": true
+    },
+    {
+      "id": "z16_coexist",
+      "covers": "Z16,Z09",
+      "title": "普通字段与字节字段共存",
+      "input": "{\"name\":\"demo\",\"age\":30,\"blob\":{\"$bytes\":\"AQID\"}}",
+      "expect_unchanged": false
+    }
+  ]
+}
